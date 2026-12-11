@@ -523,81 +523,114 @@ export function StandCatalogPage() {
       <Modal
         open={deliveryOpen}
         onClose={() => setDeliveryOpen(false)}
+        size="xl"
         title="Solicitar Delivery"
         description={`Pedido para ${stand.name}`}
       >
-        <form onSubmit={submitDelivery} className="space-y-3">
-          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-            {deliveryCart.map((item) => (
-              <li key={item.key} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDeliveryCart((prev) =>
-                        prev
-                          .map((i) => (i.key === item.key ? { ...i, quantity: i.quantity - 1 } : i))
-                          .filter((i) => i.quantity > 0),
-                      )
-                    }
-                    className="grid h-6 w-6 place-items-center rounded border border-line"
-                  >
-                    <Minus className="h-3 w-3" />
-                  </button>
-                  <span className="money w-5 text-center font-semibold">{item.quantity}</span>
-                  <button
-                    type="button"
-                    disabled={item.quantity >= item.stock}
-                    onClick={() =>
-                      setDeliveryCart((prev) =>
-                        prev.map((i) =>
-                          i.key === item.key ? { ...i, quantity: Math.min(i.quantity + 1, i.stock) } : i,
-                        ),
-                      )
-                    }
-                    className="grid h-6 w-6 place-items-center rounded border border-line disabled:opacity-40"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
-                <span className="money w-16 text-right font-semibold">
-                  {formatUsd(item.priceUsd * item.quantity)}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <form onSubmit={submitDelivery} className="grid gap-4 lg:grid-cols-[1fr_1.35fr]">
+          <div className="space-y-3">
+            <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+              {deliveryCart.map((item) => (
+                <li key={item.key} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeliveryCart((prev) =>
+                          prev
+                            .map((i) => (i.key === item.key ? { ...i, quantity: i.quantity - 1 } : i))
+                            .filter((i) => i.quantity > 0),
+                        )
+                      }
+                      className="grid h-6 w-6 place-items-center rounded border border-line"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="money w-5 text-center font-semibold">{item.quantity}</span>
+                    <button
+                      type="button"
+                      disabled={item.quantity >= item.stock}
+                      onClick={() =>
+                        setDeliveryCart((prev) =>
+                          prev.map((i) =>
+                            i.key === item.key ? { ...i, quantity: Math.min(i.quantity + 1, i.stock) } : i,
+                          ),
+                        )
+                      }
+                      className="grid h-6 w-6 place-items-center rounded border border-line disabled:opacity-40"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                  <span className="money w-16 text-right font-semibold">
+                    {formatUsd(item.priceUsd * item.quantity)}
+                  </span>
+                </li>
+              ))}
+            </ul>
 
-          <div className="flex items-center justify-between rounded-xl bg-paper/60 px-3 py-2 text-xs">
-            <span className="font-semibold">Total estimado</span>
-            <span className="money font-semibold">
-              {formatUsd(deliveryTotalUsd)} · {formatVes(round2(deliveryTotalUsd * rate))} · COP{' '}
-              {round2(deliveryTotalUsd * rateCop).toLocaleString('es-CO')}
-            </span>
-          </div>
+            <div className="flex items-center justify-between rounded-xl bg-paper/60 px-3 py-2 text-xs">
+              <span className="font-semibold">Total estimado</span>
+              <span className="money font-semibold">
+                {formatUsd(deliveryTotalUsd)} · {formatVes(round2(deliveryTotalUsd * rate))} · COP{' '}
+                {round2(deliveryTotalUsd * rateCop).toLocaleString('es-CO')}
+              </span>
+            </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <Field label="Tu nombre" htmlFor="pub-del-name">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Tu nombre" htmlFor="pub-del-name">
+                <Input
+                  id="pub-del-name"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Ej. Carlos Ruiz"
+                />
+              </Field>
+              <Field label="Teléfono / WhatsApp" htmlFor="pub-del-phone">
+                <Input
+                  id="pub-del-phone"
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="0414..."
+                />
+              </Field>
+            </div>
+
+            <Field label="Dirección / Punto de referencia" htmlFor="pub-del-address">
               <Input
-                id="pub-del-name"
+                id="pub-del-address"
                 required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Ej. Carlos Ruiz"
+                value={addressText}
+                onChange={(e) => setAddressText(e.target.value)}
+                placeholder="Ej. Av. Carabobo, Residencias El Parque, Apto 4B"
               />
             </Field>
-            <Field label="Teléfono / WhatsApp" htmlFor="pub-del-phone">
+
+            <Field label="Notas (opcional)" htmlFor="pub-del-notes">
               <Input
-                id="pub-del-phone"
-                required
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="0414..."
+                id="pub-del-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Ej. Llamar al llegar"
               />
             </Field>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setDeliveryOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="dark" loading={submittingDelivery}>
+                Confirmar Delivery
+              </Button>
+            </div>
           </div>
 
           <DeliveryMapPicker
+            hideAddressField
+            mapHeightClass="h-72 lg:h-[380px]"
             addressText={addressText}
             onAddressChange={setAddressText}
             latitude={latitude}
@@ -605,24 +638,6 @@ export function StandCatalogPage() {
             longitude={longitude}
             onLongitudeChange={setLongitude}
           />
-
-          <Field label="Notas (opcional)" htmlFor="pub-del-notes">
-            <Input
-              id="pub-del-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Ej. Llamar al llegar"
-            />
-          </Field>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setDeliveryOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" variant="dark" loading={submittingDelivery}>
-              Confirmar Delivery
-            </Button>
-          </div>
         </form>
       </Modal>
     </div>

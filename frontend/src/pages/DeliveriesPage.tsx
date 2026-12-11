@@ -380,51 +380,145 @@ export function DeliveriesPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
+        size="xl"
         title="Registrar pedido de delivery"
         description="Para pedidos recibidos por WhatsApp, Instagram o teléfono."
       >
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {isOrganizador && (
-            <Field label="Stand" htmlFor="del-stand">
-              <Select
-                id="del-stand"
-                value={formStandId}
-                onChange={(e) => {
-                  setFormStandId(e.target.value)
-                  setSelectedItems([])
-                }}
-              >
-                {stands.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
+        <form onSubmit={handleSubmit} className="grid gap-4 lg:grid-cols-[1fr_1.35fr]">
+          <div className="space-y-3">
+            {isOrganizador && (
+              <Field label="Stand" htmlFor="del-stand">
+                <Select
+                  id="del-stand"
+                  value={formStandId}
+                  onChange={(e) => {
+                    setFormStandId(e.target.value)
+                    setSelectedItems([])
+                  }}
+                >
+                  {stands.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <Field label="Nombre del cliente" htmlFor="del-cust-name">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Nombre del cliente" htmlFor="del-cust-name">
+                <Input
+                  id="del-cust-name"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Ej. Laura Gómez"
+                />
+              </Field>
+              <Field label="Teléfono / Contacto" htmlFor="del-cust-phone">
+                <Input
+                  id="del-cust-phone"
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="0414..."
+                />
+              </Field>
+            </div>
+
+            <Field label="Dirección / Punto de referencia" htmlFor="del-address-left">
               <Input
-                id="del-cust-name"
+                id="del-address-left"
                 required
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Ej. Laura Gómez"
+                value={addressText}
+                onChange={(e) => setAddressText(e.target.value)}
+                placeholder="Ej. Av. Carabobo, Residencias El Parque, Apto 4B"
               />
             </Field>
-            <Field label="Teléfono / Contacto" htmlFor="del-cust-phone">
-              <Input
-                id="del-cust-phone"
-                required
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="0414..."
-              />
-            </Field>
+
+            <div className="rounded-xl border border-line bg-paper/40 p-3 space-y-2">
+              <p className="text-xs font-semibold text-ink-soft">Productos del pedido</p>
+              <div className="flex items-end gap-2">
+                <Select
+                  value={pickProductId}
+                  onChange={(e) => setPickProductId(e.target.value)}
+                  className="flex-1"
+                >
+                  <option value="">Selecciona producto…</option>
+                  {standProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.stock} disp. · ${p.priceUsd.toFixed(2)})
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  type="number"
+                  min={1}
+                  value={pickQty}
+                  onChange={(e) => setPickQty(e.target.value)}
+                  className="w-16"
+                />
+                <Button type="button" variant="outline" size="sm" onClick={addItemToOrder}>
+                  Agregar
+                </Button>
+              </div>
+              {selectedItems.length > 0 && (
+                <ul className="space-y-1">
+                  {selectedItems.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"
+                    >
+                      <span>
+                        {item.quantity}× {item.label}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-ink-muted hover:text-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Estado inicial" htmlFor="del-status">
+                <Select
+                  id="del-status"
+                  value={initialStatus}
+                  onChange={(e) => setInitialStatus(e.target.value as 'por_enviar' | 'enviado')}
+                >
+                  <option value="por_enviar">Por enviar</option>
+                  <option value="enviado">Enviado</option>
+                </Select>
+              </Field>
+              <Field label="Notas (opcional)" htmlFor="del-notes">
+                <Input
+                  id="del-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Ej. Pago por WhatsApp"
+                />
+              </Field>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="dark" loading={saving}>
+                Guardar delivery
+              </Button>
+            </div>
           </div>
 
           <DeliveryMapPicker
+            hideAddressField
+            mapHeightClass="h-72 lg:h-[380px]"
             addressText={addressText}
             onAddressChange={setAddressText}
             latitude={latitude}
@@ -432,85 +526,6 @@ export function DeliveriesPage() {
             longitude={longitude}
             onLongitudeChange={setLongitude}
           />
-
-          <div className="rounded-xl border border-line bg-paper/40 p-3 space-y-2">
-            <p className="text-xs font-semibold text-ink-soft">Productos del pedido</p>
-            <div className="flex items-end gap-2">
-              <Select
-                value={pickProductId}
-                onChange={(e) => setPickProductId(e.target.value)}
-                className="flex-1"
-              >
-                <option value="">Selecciona producto…</option>
-                {standProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.stock} disp. · ${p.priceUsd.toFixed(2)})
-                  </option>
-                ))}
-              </Select>
-              <Input
-                type="number"
-                min={1}
-                value={pickQty}
-                onChange={(e) => setPickQty(e.target.value)}
-                className="w-16"
-              />
-              <Button type="button" variant="outline" size="sm" onClick={addItemToOrder}>
-                Agregar
-              </Button>
-            </div>
-            {selectedItems.length > 0 && (
-              <ul className="space-y-1">
-                {selectedItems.map((item, idx) => (
-                  <li
-                    key={idx}
-                    className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"
-                  >
-                    <span>
-                      {item.quantity}× {item.label}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-ink-muted hover:text-danger"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Field label="Estado inicial" htmlFor="del-status">
-              <Select
-                id="del-status"
-                value={initialStatus}
-                onChange={(e) => setInitialStatus(e.target.value as 'por_enviar' | 'enviado')}
-              >
-                <option value="por_enviar">Por enviar</option>
-                <option value="enviado">Enviado</option>
-              </Select>
-            </Field>
-            <Field label="Notas (opcional)" htmlFor="del-notes">
-              <Input
-                id="del-notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ej. Pago por WhatsApp"
-              />
-            </Field>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" variant="dark" loading={saving}>
-              Guardar delivery
-            </Button>
-          </div>
         </form>
       </Modal>
     </div>
