@@ -29,7 +29,7 @@ class ProductController extends Controller
 
         if ($request->filled('stand_slug')) {
             $slug = $request->string('stand_slug')->toString();
-            $query->whereHas('stand', fn ($q) => $q->where('slug', $slug));
+            $query->whereHas('stand', fn($q) => $q->where('slug', $slug));
         }
 
         if ($request->boolean('only_active', true)) {
@@ -40,8 +40,10 @@ class ProductController extends Controller
             $query->where('stock', '>', 0);
         }
 
+        $perPage = max(1, min(100, $request->integer('per_page', 15)));
         $rate = ExchangeRate::currentRate();
-        $products = $query->get()->map(fn (Product $product) => $this->appendConvertedPrices($product, $rate));
+        $products = $query->paginate($perPage)->withQueryString();
+        $products->getCollection()->transform(fn(Product $product) => $this->appendConvertedPrices($product, $rate));
 
         return response()->json($products);
     }

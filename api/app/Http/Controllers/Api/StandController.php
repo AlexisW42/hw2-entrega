@@ -30,7 +30,9 @@ class StandController extends Controller
             $query->where('user_id', $request->integer('user_id'));
         }
 
-        return response()->json($query->get());
+        $perPage = max(1, min(100, $request->integer('per_page', 15)));
+
+        return response()->json($query->paginate($perPage)->withQueryString());
     }
 
     /**
@@ -92,8 +94,10 @@ class StandController extends Controller
             $productsQuery->where('stock', '>', 0);
         }
 
+        $perPage = max(1, min(100, $request->integer('per_page', 15)));
         $rate = ExchangeRate::currentRate();
-        $products = $productsQuery->get()->map(function (Product $product) use ($rate) {
+        $products = $productsQuery->paginate($perPage)->withQueryString();
+        $products->getCollection()->transform(function (Product $product) use ($rate) {
             $priceUsd = (float) $product->price_usd;
             $product->setAttribute('price_bs', $rate ? number_format(round($priceUsd * (float) $rate->rate, 2), 2, '.', '') : null);
             $product->setAttribute('price_cop', ($rate && $rate->rate_cop) ? number_format(round($priceUsd * (float) $rate->rate_cop, 2), 2, '.', '') : null);

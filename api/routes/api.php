@@ -54,16 +54,17 @@ Route::apiResource('roles', RoleController::class)->only(['index', 'show']);
 | Stands y Catálogo Público / QR (público)
 |--------------------------------------------------------------------------
 */
-// Lista stands. Query opcional: ?only_active=1|0&user_id=2
-// GET /api/stands?only_active=1
+// Lista stands (paginado). Query opcional: ?only_active=1|0&user_id=2&per_page=15&page=1
+// GET /api/stands?only_active=1&per_page=10&page=1
 Route::get('/stands', [StandController::class, 'index']);
 
 // Detalle de un stand por ID.
 // GET /api/stands/{id}
 Route::get('/stands/{stand}', [StandController::class, 'show']);
 
-// Catálogo público de un stand para comprador por QR (por slug). Query opcional: ?only_available=1
-// GET /api/stands/stand-demo-iw/catalog?only_available=1
+// Catálogo público de un stand para comprador por QR (por slug), con productos paginados.
+// Query opcional: ?only_available=1&per_page=15&page=1
+// GET /api/stands/stand-demo-iw/catalog?only_available=1&per_page=10&page=1
 Route::get('/stands/{stand:slug}/catalog', [StandController::class, 'catalog']);
 
 /*
@@ -71,8 +72,8 @@ Route::get('/stands/{stand:slug}/catalog', [StandController::class, 'catalog']);
 | Productos Públicos (público)
 |--------------------------------------------------------------------------
 */
-// Lista productos. Query opcional: ?stand_id=1&stand_slug=stand-demo-iw&only_active=1&only_available=1
-// GET /api/products?stand_id=1&only_available=1
+// Lista productos (paginado). Query opcional: ?stand_id=1&stand_slug=stand-demo-iw&only_active=1&only_available=1&per_page=15&page=1
+// GET /api/products?stand_id=1&only_available=1&per_page=10&page=1
 Route::get('/products', [ProductController::class, 'index']);
 
 // Detalle de un producto por ID.
@@ -124,7 +125,7 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // GET /api/payments/check-pago-movil?reference=123456
     Route::get('/payments/check-pago-movil', [SaleController::class, 'checkPagoMovilReference']);
 
-    // Listar ventas -> GET /api/sales?stand_id=1&date=2026-12-11 (emprendedor ve solo sus stands; organizador ve todos)
+    // Listar ventas (paginado) -> GET /api/sales?stand_id=1&date=2026-12-11&per_page=15&page=1 (emprendedor ve solo sus stands; organizador ve todos)
     // Detalle de venta -> GET /api/sales/{id}
     // Registrar venta -> POST /api/sales
     // Body JSON:

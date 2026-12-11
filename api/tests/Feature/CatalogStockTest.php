@@ -24,14 +24,27 @@ class CatalogStockTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('stand.slug', 'stand-demo-iw')
-            ->assertJsonCount(3, 'products');
+            ->assertJsonCount(3, 'products.data');
+
+        // Selectable per_page pagination
+        $this->getJson('/api/stands/stand-demo-iw/catalog?per_page=2&page=1')
+            ->assertOk()
+            ->assertJsonPath('products.per_page', 2)
+            ->assertJsonPath('products.total', 3)
+            ->assertJsonCount(2, 'products.data');
+
+        $this->getJson('/api/products?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonPath('per_page', 2)
+            ->assertJsonPath('current_page', 2)
+            ->assertJsonCount(1, 'data');
 
         $product = Product::where('sku', 'STK-003')->firstOrFail();
         $product->adjustStock(0, StockMovement::TYPE_ADJUSTMENT, null, 'Agotado');
 
         $availableResponse = $this->getJson('/api/stands/stand-demo-iw/catalog?only_available=1');
         $availableResponse->assertOk()
-            ->assertJsonCount(2, 'products');
+            ->assertJsonCount(2, 'products.data');
     }
 
     public function test_emprendedor_can_manage_own_stand_products_and_stock(): void

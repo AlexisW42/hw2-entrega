@@ -19,9 +19,7 @@ use InvalidArgumentException;
 
 class SaleController extends Controller
 {
-    public function __construct(private readonly BcvRateService $bcvRateService)
-    {
-    }
+    public function __construct(private readonly BcvRateService $bcvRateService) {}
     /**
      * List sales (organizador sees all, emprendedor sees own stands).
      */
@@ -45,7 +43,9 @@ class SaleController extends Controller
             $query->whereDate('sold_at', $request->string('date')->toString());
         }
 
-        return response()->json($query->get());
+        $perPage = max(1, min(100, $request->integer('per_page', 15)));
+
+        return response()->json($query->paginate($perPage)->withQueryString());
     }
 
     /**

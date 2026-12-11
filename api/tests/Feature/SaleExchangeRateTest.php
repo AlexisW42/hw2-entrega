@@ -267,5 +267,22 @@ class SaleExchangeRateTest extends TestCase
             ->assertJsonPath('sale.change_cop', '6300.00')
             ->assertJsonPath('sale.change_usd', '0.00')
             ->assertJsonPath('sale.change_bs', '0.00');
+
+        // Register a second sale and verify paginated sales listing
+        $this->withToken($token)->postJson('/api/sales', [
+            'stand_id' => $stand->id,
+            'items' => [['product_id' => $cafe->id, 'quantity' => 1]],
+            'payments' => [[
+                'method' => 'divisas',
+                'currency' => 'USD',
+                'amount' => 3.50,
+            ]],
+        ])->assertCreated();
+
+        $this->withToken($token)->getJson('/api/sales?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonPath('per_page', 1)
+            ->assertJsonPath('total', 2)
+            ->assertJsonCount(1, 'data');
     }
 }
