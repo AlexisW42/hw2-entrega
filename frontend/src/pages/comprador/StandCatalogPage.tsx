@@ -1,20 +1,37 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowLeft, Clock, Info } from 'lucide-react'
+import { apiFetch } from '@/lib/api'
+import { mapApiProduct, mapApiStand, type ApiProduct, type ApiStand } from '@/lib/apiSync'
 import { db } from '@/lib/db'
 import { getTodayRate } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
 import { formatUsd, formatVes } from '@/lib/format'
 import { round2 } from '@/lib/currency'
+import { useConnectivity } from '@/store/connectivity'
 import { PublicHeader } from '@/components/layout/PublicHeader'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Spinner } from '@/components/ui/Spinner'
 
+interface CatalogApiResponse {
+  stand: ApiStand
+  exchange_rate: {
+    rate_bs: string | number
+    rate_cop?: string | number | null
+    effective_date: string
+  } | null
+  products: {
+    data: ApiProduct[]
+  }
+}
+
 export function StandCatalogPage() {
   const { qrCode } = useParams<{ qrCode: string }>()
   const [rate, setRate] = useState<number>(DEFAULT_RATE_VES_PER_USD)
+  const [rateCop, setRateCop] = useState<number>(4200)
+  const [selectedCategory, setSelectedCategory] = useState<string>('Todas')
 
   const stand = useLiveQuery(async () => {
     if (!qrCode) return null
@@ -29,9 +46,48 @@ export function StandCatalogPage() {
 
   useEffect(() => {
     getTodayRate()
-      .then((record) => setRate(record.rateVesPerUsd))
+      .then((record) => {
+        setRate(record.rateVesPerUsd)
+        if (record.rateCopPerUsd) setRateCop(record.rateCopPerUsd)
+      })
       .catch(() => undefined)
   }, [])
+
+  useEffect(() => {
+    if (!qrCode || !useConnectivity.getState().isOnline) return
+    apiFetch<CatalogApiResponse>(`/api/stands/${encodeURIComponent(qrCode)}/catalog?per_page=100`, {
+      skipAuth: true,
+    })
+      .then(async (res) => {
+        const mappedStand = mapApiStand(res.stand)
+        const mappedProducts = res.products.data.map(mapApiProduct)
+        if (res.exchange_rate) {
+          setRate(Number(res.exchange_rate.rate_bs))
+          if (res.exchange_rate.rate_cop) setRateCop(Number(res.exchange_rate.rate_cop))
+        }
+        await db.transaction('rw', db.stands, db.products, async () => {
+          await db.stands.put(mappedStand)
+          if (mappedProducts.length > 0) {
+            await db.products.bulkPut(mappedProducts)
+          }
+        })
+      })
+      .catch(() => undefined)
+  }, [qrCode])
+
+  const categories = useMemo(() => {
+    const set = new Set<string>()
+    for (const p of products ?? []) {
+      if (p.category) set.add(p.category)
+    }
+    return ['Todas', ...Array.from(set).sort()]
+  }, [products])
+
+  const visibleProducts = useMemo(() => {
+    const base = products ?? []
+    if (selectedCategory === 'Todas') return base
+    return base.filter((p) => p.category === selectedCategory)
+  }, [products, selectedCategory])
 
   if (stand === undefined) {
     return (
@@ -64,8 +120,8 @@ export function StandCatalogPage() {
     )
   }
 
-  const list = products ?? []
-  const availableCount = list.filter((product) => product.stock > 0).length
+  const list = visibleProducts
+  const availableCount = (products ?? []).filter((product) => product.stock > 0).length
 
   return (
     <div className="min-h-dvh">
@@ -105,16 +161,39 @@ export function StandCatalogPage() {
               </Badge>
               <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                 <Clock className="h-3.5 w-3.5" /> Tasa del día:{' '}
-                <span className="money font-semibold text-ink">{formatVes(rate)}</span> / $1
+                <span className="money font-semibold text-ink">{formatVes(rate)}</span> ·{' '}
+                <span className="money font-semibold text-ink">
+                  COP {rateCop.toLocaleString('es-CO', { maximumFractionDigits: 0 })}
+                </span>{' '}
+                / $1
               </span>
             </div>
           </div>
         </section>
 
-        <div className="mt-7 flex items-center justify-between">
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-semibold">Productos</h2>
           <span className="text-xs text-ink-muted">Atendido por {stand.ownerName}</span>
         </div>
+
+        {categories.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  selectedCategory === cat
+                    ? 'border-ink bg-ink text-paper'
+                    : 'border-line bg-surface text-ink-soft hover:border-accent/40'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
 
         {list.length === 0 ? (
           <EmptyState
@@ -129,35 +208,80 @@ export function StandCatalogPage() {
               const soldOut = product.stock <= 0
               const low = !soldOut && product.stock <= product.lowStockThreshold
               const priceVes = round2(product.priceUsd * rate)
+              const priceCop = round2(product.priceUsd * rateCop)
+              const thumb = product.imageUrl ?? product.images?.[0]?.url
               return (
                 <article
                   key={product.id}
                   className="card flex flex-col overflow-hidden p-4"
                   aria-disabled={soldOut}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-xl">
-                      {product.emoji}
-                    </span>
-                    {soldOut ? (
-                      <Badge tone="danger">Agotado</Badge>
-                    ) : low ? (
-                      <Badge tone="warning">Últimas {product.stock}</Badge>
-                    ) : (
-                      <Badge tone="success" dot>
-                        Disponible
-                      </Badge>
-                    )}
-                  </div>
-                  <h3 className="mt-3 font-display text-base font-semibold leading-tight">
+                  {thumb ? (
+                    <div className="relative -mx-4 -mt-4 mb-3 h-40 overflow-hidden border-b border-line bg-paper">
+                      <img src={thumb} alt={product.name} className="h-full w-full object-cover" />
+                      <div className="absolute right-2.5 top-2.5">
+                        {soldOut ? (
+                          <Badge tone="danger">Agotado</Badge>
+                        ) : low ? (
+                          <Badge tone="warning">Últimas {product.stock}</Badge>
+                        ) : (
+                          <Badge tone="success" dot>
+                            Disponible
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-xl">
+                        {product.emoji}
+                      </span>
+                      {soldOut ? (
+                        <Badge tone="danger">Agotado</Badge>
+                      ) : low ? (
+                        <Badge tone="warning">Últimas {product.stock}</Badge>
+                      ) : (
+                        <Badge tone="success" dot>
+                          Disponible
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+
+                  {product.category && (
+                    <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                      {product.category}
+                    </p>
+                  )}
+                  <h3 className="mt-1 font-display text-base font-semibold leading-tight">
                     {product.name}
                   </h3>
                   <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-muted">
                     {product.description}
                   </p>
+
+                  {product.variants && product.variants.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {product.variants.map((v) => (
+                        <span
+                          key={v.id ?? v.colorName}
+                          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] text-ink-soft"
+                        >
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-line"
+                            style={{ backgroundColor: v.colorHex || '#111827' }}
+                          />
+                          {v.colorName}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   <div className="mt-auto pt-3">
                     <p className="money font-display text-lg font-semibold">{formatUsd(product.priceUsd)}</p>
-                    <p className="money text-xs text-ink-muted">{formatVes(priceVes)}</p>
+                    <p className="money text-xs text-ink-muted">
+                      {formatVes(priceVes)} · COP {priceCop.toLocaleString('es-CO')}
+                    </p>
                   </div>
                 </article>
               )

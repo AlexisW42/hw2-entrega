@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   AlertTriangle,
@@ -11,10 +11,13 @@ import {
   Users,
 } from 'lucide-react'
 import { db } from '@/lib/db'
+import { fetchGeneralReport, type ApiReportResponse, type ReportPeriod } from '@/lib/apiSync'
 import { summarizeSales } from '@/lib/reports'
 import { formatDateLong, formatUsd, formatVes, isToday } from '@/lib/format'
 import { round2 } from '@/lib/currency'
 import { syncNow } from '@/lib/sync'
+import { useAuth } from '@/store/auth'
+import { useConnectivity } from '@/store/connectivity'
 import { useToast } from '@/store/toast'
 import { PAYMENT_METHOD_LABEL } from '@/domain/types'
 import { Button } from '@/components/ui/Button'
@@ -22,31 +25,101 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageHeader } from '@/components/ui/PageHeader'
+import { Segmented } from '@/components/ui/Segmented'
 import { StatCard } from '@/components/ui/StatCard'
 import { cn } from '@/lib/cn'
 
 export function OrganizerReportPage() {
+  const token = useAuth((state) => state.token)
   const stands = useLiveQuery(() => db.stands.toArray(), []) ?? []
   const sales = useLiveQuery(() => db.sales.toArray(), []) ?? []
   const products = useLiveQuery(() => db.products.toArray(), []) ?? []
+  const [period, setPeriod] = useState<ReportPeriod>('day')
+  const [apiReport, setApiReport] = useState<ApiReportResponse | null>(null)
   const [syncing, setSyncing] = useState(false)
 
-  const todaySales = useMemo(() => sales.filter((sale) => isToday(sale.createdAt)), [sales])
-  const total = useMemo(() => summarizeSales(todaySales), [todaySales])
+  useEffect(() => {
+    if (!token || !useConnectivity.getState().isOnline) {
+      setApiReport(null)
+      return
+    }
+    let active = true
+    fetchGeneralReport(period)
+      .then((res) => {
+        if (active) setApiReport(res)
+      })
+      .catch(() => {
+        if (active) setApiReport(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [token, period])
+
+  const scopedSales = useMemo(() => {
+    if (period === 'day') return sales.filter((sale) => isToday(sale.createdAt))
+    const now = Date.now()
+    const days = period === 'week' ? 7 : 30
+    return sales.filter((sale) => sale.createdAt >= now - days * 86_400_000)
+  }, [sales, period])
+
+  const localTotal = useMemo(() => summarizeSales(scopedSales), [scopedSales])
+  const total = useMemo(() => {
+    if (!apiReport) return localTotal
+    const methodMap = new Map(apiReport.by_payment_method.map((m) => [m.method, m]))
+    return {
+      ...localTotal,
+      count: apiReport.summary.sales_count,
+      unitsSold: apiReport.summary.units_sold,
+      totalUsd: Number(apiReport.summary.total_usd),
+      totalVes: Number(apiReport.summary.total_bs),
+      changeGivenUsd: Number(apiReport.summary.change_usd),
+      changeGivenVes: Number(apiReport.summary.change_bs),
+      byMethod: localTotal.byMethod.map((item) => {
+        const remote = methodMap.get(item.method)
+        return {
+          ...item,
+          count: remote ? remote.count : 0,
+          grossUsd: remote ? Number(remote.amount_usd) : 0,
+        }
+      }),
+      topProducts: apiReport.top_products.map((p) => ({
+        productId: String(p.product_id),
+        name: p.color_name ? `${p.product_name} (${p.color_name})` : p.product_name,
+        quantity: p.units_sold,
+        totalUsd: Number(p.total_usd),
+      })),
+    }
+  }, [apiReport, localTotal])
 
   const perStand = useMemo(() => {
+    const apiStandMap = new Map(
+      (apiReport?.by_stand ?? []).map((row) => [String(row.stand_id), row]),
+    )
     const max = Math.max(
       1,
-      ...stands.map((stand) =>
-        round2(
-          todaySales
+      ...stands.map((stand) => {
+        const remote = apiStandMap.get(stand.id)
+        if (remote) return Number(remote.total_usd)
+        return round2(
+          scopedSales
             .filter((sale) => sale.standId === stand.id)
             .reduce((sum, sale) => sum + sale.totalUsd, 0),
-        ),
-      ),
+        )
+      }),
     )
     return stands.map((stand) => {
-      const summary = summarizeSales(todaySales.filter((sale) => sale.standId === stand.id))
+      const localSummary = summarizeSales(scopedSales.filter((sale) => sale.standId === stand.id))
+      const remote = apiStandMap.get(stand.id)
+      const summary = remote
+        ? {
+            ...localSummary,
+            count: remote.sales_count,
+            unitsSold: remote.units_sold,
+            totalUsd: Number(remote.total_usd),
+            totalVes: Number(remote.total_bs),
+          }
+        : localSummary
       const standProducts = products.filter((product) => product.standId === stand.id)
       const low = standProducts.filter(
         (product) => product.active && product.stock <= product.lowStockThreshold,
@@ -64,7 +137,7 @@ export function OrganizerReportPage() {
         share: summary.totalUsd / max,
       }
     })
-  }, [stands, todaySales, products])
+  }, [stands, scopedSales, products, apiReport])
 
   const maxMethod = Math.max(1, ...total.byMethod.map((item) => item.grossUsd))
 
@@ -86,9 +159,19 @@ export function OrganizerReportPage() {
       <PageHeader
         eyebrow="Consolidado"
         title="Reporte general de la feria"
-        description={`${formatDateLong()} · ${stands.length} stands · ${total.count} ventas`}
+        description={`${apiReport ? `${apiReport.range.from} al ${apiReport.range.to}` : formatDateLong()} · ${stands.length} stands · ${total.count} ventas`}
         actions={
           <>
+            <Segmented<ReportPeriod>
+              ariaLabel="Periodo del reporte"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: 'day', label: 'Día' },
+                { value: 'week', label: 'Semana' },
+                { value: 'month', label: 'Mes' },
+              ]}
+            />
             <Button
               variant="outline"
               icon={<Printer className="h-4 w-4" />}
