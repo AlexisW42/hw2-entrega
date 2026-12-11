@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import type { LucideIcon } from 'lucide-react'
 import { CloudOff, LogOut } from 'lucide-react'
@@ -8,6 +8,8 @@ import { logoutFromServer } from '@/lib/apiSync'
 import { useConnectivity } from '@/store/connectivity'
 import { Logo } from '@/components/ui/Logo'
 import { ConnectionStatus } from './ConnectionStatus'
+
+const GhostFibers = lazy(() => import('@/components/background/GhostFibers'))
 
 export interface NavItem {
   to: string
@@ -38,6 +40,7 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
   const navigate = useNavigate()
   const isOnline = useConnectivity((state) => state.isOnline)
   const pendingCount = useConnectivity((state) => state.pendingCount)
+  const [fxFailed, setFxFailed] = useState(false)
 
   const handleLogout = async () => {
     await logoutFromServer()
@@ -48,7 +51,50 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
   const roleLabel = user?.role === 'organizador' ? 'Organizador' : 'Emprendedor'
 
   return (
-    <div className="min-h-dvh">
+    <div className="relative isolate min-h-dvh">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <Suspense fallback={null}>
+          {!fxFailed && (
+            <GhostFibers
+              glowColor="#2F4BFF"
+              secondaryColor="#FF5A1F"
+              gradient="depth"
+              lightMode
+              layers={3}
+              threads={44}
+              density={0.7}
+              fiberStyle="dots"
+              thickness={0.9}
+              volume={0.55}
+              spread={1.15}
+              twist={1.05}
+              waves={0.85}
+              rotation={16}
+              perspective={0.7}
+              depthOfField={0.9}
+              focusDepth={0.05}
+              scale={1.05}
+              speed={0.3}
+              flow={0.25}
+              rollSpeed={0.12}
+              particles={0.35}
+              sparkle={0.55}
+              foldGlow={0.8}
+              vignette={0.22}
+              grain={0.04}
+              brightness={0.9}
+              intro
+              mouseInteraction={false}
+              dpr={1.5}
+              className="opacity-[0.6]"
+              style={{ height: '100%' }}
+              onError={() => setFxFailed(true)}
+            />
+          )}
+        </Suspense>
+        <div className="absolute inset-0 bg-paper/30" />
+      </div>
+
       <header className="sticky top-0 z-40 border-b border-line bg-paper/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-2 px-3 sm:gap-3 sm:px-6">
           <Link to="/" className="shrink-0" aria-label="Inicio">

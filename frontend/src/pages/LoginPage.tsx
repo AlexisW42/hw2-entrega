@@ -18,6 +18,13 @@ import { cn } from '@/lib/cn'
 
 type Mode = 'emprendedor' | 'organizador'
 
+const features = [
+  { icon: WifiOff, title: 'Offline-first' },
+  { icon: ArrowLeftRight, title: 'Multimoneda' },
+  { icon: Coins, title: 'Vuelto mixto' },
+  { icon: ShieldCheck, title: 'Sin duplicados' },
+]
+
 interface LoginResponse {
   access_token: string
   token_type: string
@@ -29,13 +36,6 @@ interface LoginResponse {
     roles: Array<{ id: number; name: string }>
   }
 }
-
-const features = [
-  { icon: WifiOff, title: 'Offline-first', text: 'Sigue vendiendo sin internet y sincroniza al volver.' },
-  { icon: ArrowLeftRight, title: 'Multimoneda', text: 'Cobra en bolívares y dólares con la tasa del día.' },
-  { icon: Coins, title: 'Vuelto mixto', text: 'Calcula el cambio exacto y transparente.' },
-  { icon: ShieldCheck, title: 'Sin duplicados', text: 'Alerta de pagos móviles repetidos y ventas idempotentes.' },
-]
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -141,49 +141,62 @@ export function LoginPage() {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[1.05fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-ink p-10 text-paper lg:flex lg:flex-col lg:justify-between">
-        <div className="pointer-events-none absolute inset-0 surface-grid opacity-[0.12]" />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-electric/20 blur-3xl" />
+        <div className="pointer-events-none absolute inset-0 surface-grid opacity-[0.12] z-20" />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-accent/25 blur-3xl z-20" />
+        <div className="pointer-events-none absolute -bottom-24 -left-16 h-72 w-72 rounded-full bg-electric/20 blur-3xl z-20" />
 
-        <div className="relative flex items-center gap-2.5">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-paper text-ink">
-            <span className="font-display text-sm font-bold text-accent">S</span>
-          </span>
-          <div className="leading-tight">
-            <p className="font-display text-lg font-semibold">Shoppy</p>
-            <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-paper/60">
-              Punto de venta
-            </p>
+        <div className="relative z-20">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-paper text-ink">
+              <span className="font-display text-sm font-bold text-accent">S</span>
+            </span>
+            <div className="leading-tight">
+              <p className="font-display text-lg font-semibold">Shoppy</p>
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-paper/60">
+                Punto de venta
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="relative my-10 max-w-lg">
-          <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-paper/15 bg-paper/5 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
-            Industrial Week
-          </p>
-          <h1 className="font-display text-4xl font-semibold leading-[1.05] text-balance xl:text-5xl">
-            La feria no se detiene cuando se cae el internet.
-          </h1>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/70">
-            Caja, inventario y cierre de jornada para cada stand. Cobra en bolívares y dólares,
-            entrega vuelto mixto y mantén el control aunque la red falle.
-          </p>
-
-          <div className="mt-8 grid gap-3 sm:grid-cols-2">
-            {features.map((feature) => (
-              <div
-                key={feature.title}
-                className="rounded-xl border border-paper/10 bg-paper/[0.04] p-3.5"
-              >
-                <feature.icon className="h-5 w-5 text-accent" />
-                <p className="mt-2 text-sm font-semibold">{feature.title}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-paper/60">{feature.text}</p>
+          <div className="mx-auto mt-4 w-full max-w-[300px]">
+            <div className="rounded-2xl border border-white/60 bg-paper/85 p-3 text-ink shadow-[0_18px_40px_-20px_rgba(16,17,21,0.45)] backdrop-blur-xl">
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="h-1 w-1 rounded-full bg-accent shadow-[0_0_0_2px_rgba(255,90,31,0.18)]" />
+                <p className="text-[9px] font-semibold uppercase tracking-[0.16em] text-ink-muted">
+                  Pensado para la feria
+                </p>
               </div>
-            ))}
+
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                {features.map((feature) => (
+                  <div
+                    key={feature.title}
+                    className="group flex flex-col items-center gap-1 rounded-lg bg-white/70 px-1.5 py-2 text-center ring-1 ring-inset ring-line/80 transition-colors duration-200 hover:bg-white hover:ring-accent/30"
+                  >
+                    <span className="grid h-7 w-7 place-items-center rounded-md bg-accent-soft text-accent-ink ring-1 ring-inset ring-accent/15 transition-colors group-hover:bg-accent group-hover:text-white">
+                      <feature.icon className="h-3.5 w-3.5" />
+                    </span>
+                    <p className="text-[10px] font-semibold leading-tight text-ink-soft">
+                      {feature.title}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="relative flex items-center justify-between text-[11px] uppercase tracking-[0.18em] text-paper/45">
+        <div className="absolute left-0 top-0 z-0 w-full overflow-hidden rounded-2xl border border-paper/10 bg-[#2D2E32] shadow-lift">
+          <iframe
+            title="Escena 3D de audífonos"
+            src="https://my.spline.design/3dheadphonesproductpage-GZxbwqtTWFkrcnWgot5UVVE7/"
+            className="h-[110vh] w-full border-0"
+            loading="lazy"
+            allow="autoplay; fullscreen"
+          />
+        </div>
+
+        <div className="relative z-20 flex items-center justify-between text-[11px] uppercase tracking-[0.18em] text-paper/45">
           <span>HelloWorld Cup 2</span>
           <span>Punto de venta Shoppy</span>
         </div>
