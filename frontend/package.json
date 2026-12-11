@@ -1,9 +1,9 @@
 {
-  "name": "iw-feria-frontend",
+  "name": "shoppy-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Punto de venta, inventario y reportes offline-first para la feria Industrial Week (HelloWorld Cup 2).",
+  "description": "Caja, inventario y reportes offline-first para el pequeño negocio del día a día. Shoppy.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -21,6 +21,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.26.2",
+    "vgpu": "0.5.0",
     "zustand": "^4.5.5"
   },
   "devDependencies": {
