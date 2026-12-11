@@ -6,6 +6,10 @@ import type { ExchangeRate, Product, Role, Sale, Stand, User } from '@/domain/ty
 
 interface ApiPaginated<T> {
   data: T[]
+  current_page?: number
+  last_page?: number
+  per_page?: number
+  total?: number
 }
 
 export interface ApiStand {
@@ -46,15 +50,20 @@ interface ApiSale {
   stand_id: number
   user_id: number
   exchange_rate: string | number
+  exchange_rate_cop?: string | number | null
   total_usd: string | number
   total_bs: string | number
+  total_cop?: string | number | null
   paid_usd: string | number
   change_usd: string | number
   change_bs: string | number
+  change_cop?: string | number | null
   sold_at: string
   items: Array<{
     product_id: number
+    product_variant_id?: number | null
     product_name: string
+    color_name?: string | null
     quantity: number
     unit_price_usd: string | number
     subtotal_usd: string | number
@@ -105,6 +114,7 @@ export function mapApiRate(r: ApiExchangeRate): ExchangeRate {
     id: date,
     date,
     rateVesPerUsd: Number(r.rate),
+    rateCopPerUsd: r.rate_cop ? Number(r.rate_cop) : undefined,
     updatedBy: (r.source ?? 'BCV').toUpperCase(),
     updatedAt: Date.now(),
   }
@@ -113,9 +123,11 @@ export function mapApiRate(r: ApiExchangeRate): ExchangeRate {
 function mapApiSale(s: ApiSale): Sale {
   const changeUsd = Number(s.change_usd)
   const changeVes = Number(s.change_bs)
+  const changeCop = s.change_cop ? Number(s.change_cop) : 0
   const changeBreakdown: Sale['changeBreakdown'] = []
   if (changeUsd > 0) changeBreakdown.push({ currency: 'USD', amount: changeUsd })
   if (changeVes > 0) changeBreakdown.push({ currency: 'VES', amount: changeVes })
+  if (changeCop > 0) changeBreakdown.push({ currency: 'COP', amount: changeCop })
 
   return {
     id: s.client_sale_id || `srv-${s.id}`,
@@ -124,28 +136,54 @@ function mapApiSale(s: ApiSale): Sale {
     cashierName: 'Caja Stand',
     createdAt: new Date(s.sold_at).getTime() || Date.now(),
     rateVesPerUsd: Number(s.exchange_rate),
+    rateCopPerUsd: s.exchange_rate_cop ? Number(s.exchange_rate_cop) : undefined,
     lines: s.items.map((item) => ({
       productId: String(item.product_id),
-      name: item.product_name,
+      productVariantId: item.product_variant_id ?? undefined,
+      colorName: item.color_name ?? undefined,
+      name: item.color_name ? `${item.product_name} (${item.color_name})` : item.product_name,
       quantity: item.quantity,
       unitPriceUsd: Number(item.unit_price_usd),
       subtotalUsd: Number(item.subtotal_usd),
     })),
     totalUsd: Number(s.total_usd),
     totalVes: Number(s.total_bs),
+    totalCop: s.total_cop ? Number(s.total_cop) : undefined,
     payments: s.payments.map((pay) => ({
       method: pay.method,
-      currency: pay.currency === 'BS' ? 'VES' : 'USD',
+      currency: pay.currency === 'BS' ? 'VES' : pay.currency,
       amount: Number(pay.amount),
       reference: pay.reference ?? undefined,
     })),
     paidUsd: Number(s.paid_usd),
     changeUsd,
     changeVes,
+    changeCop,
     changeBreakdown,
     status: 'synced',
     attempts: 1,
     syncedAt: Date.now(),
+  }
+}
+
+export async function fetchSalesFromServer(params?: {
+  standId?: string
+  date?: string
+  page?: number
+  perPage?: number
+}): Promise<{ sales: Sale[]; currentPage: number; lastPage: number; total: number }> {
+  const qs = new URLSearchParams()
+  if (params?.standId) qs.set('stand_id', params.standId)
+  if (params?.date) qs.set('date', params.date)
+  if (params?.page) qs.set('page', String(params.page))
+  qs.set('per_page', String(params?.perPage ?? 15))
+
+  const res = await apiFetch<ApiPaginated<ApiSale>>(`/api/sales?${qs.toString()}`)
+  return {
+    sales: res.data.map(mapApiSale),
+    currentPage: res.current_page ?? 1,
+    lastPage: res.last_page ?? 1,
+    total: res.total ?? res.data.length,
   }
 }
 
@@ -178,11 +216,17 @@ export async function hydrateFromServer(): Promise<boolean> {
 
     const { token } = useAuth.getState()
     if (token) {
-      const salesRes = await apiFetch<ApiPaginated<ApiSale>>('/api/sales?per_page=100')
+      const firstPage = await fetchSalesFromServer({ page: 1, perPage: 100 })
+      const allServerSales = [...firstPage.sales]
+      for (let page = 2; page <= firstPage.lastPage; page++) {
+        const next = await fetchSalesFromServer({ page, perPage: 100 })
+        allServerSales.push(...next.sales)
+      }
+
       const localUnsynced = new Set(
         (await db.sales.where('status').anyOf('pending', 'syncing', 'conflict').primaryKeys()) as string[],
       )
-      const serverSales = salesRes.data.map(mapApiSale).filter((s) => !localUnsynced.has(s.id))
+      const serverSales = allServerSales.filter((s) => !localUnsynced.has(s.id))
       if (serverSales.length > 0) {
         await db.sales.bulkPut(serverSales)
       }

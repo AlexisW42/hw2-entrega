@@ -42,6 +42,7 @@ export function summarizeSales(sales: Sale[]): SalesSummary {
   const currencies: Record<Currency, CurrencyStat> = {
     USD: { currency: 'USD', gross: 0, payments: 0 },
     VES: { currency: 'VES', gross: 0, payments: 0 },
+    COP: { currency: 'COP', gross: 0, payments: 0 },
   }
   const products = new Map<string, ProductStat>()
 

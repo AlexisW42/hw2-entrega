@@ -36,7 +36,11 @@ export async function getTodayRate(): Promise<ExchangeRate> {
   )
 }
 
-export async function setTodayRate(rateVesPerUsd: number, updatedBy: string): Promise<ExchangeRate> {
+export async function setTodayRate(
+  rateVesPerUsd: number,
+  updatedBy: string,
+  rateCopPerUsd?: number,
+): Promise<ExchangeRate> {
   const date = localDateKey()
   const { token } = useAuth.getState()
 
@@ -44,7 +48,11 @@ export async function setTodayRate(rateVesPerUsd: number, updatedBy: string): Pr
     try {
       const saved = await apiFetch<ApiExchangeRate>('/api/exchange-rates', {
         method: 'POST',
-        body: JSON.stringify({ rate: rateVesPerUsd, effective_date: date }),
+        body: JSON.stringify({
+          rate: rateVesPerUsd,
+          ...(rateCopPerUsd ? { rate_cop: rateCopPerUsd } : {}),
+          effective_date: date,
+        }),
       })
       const mapped = mapApiRate(saved)
       await db.rates.put(mapped)
@@ -58,6 +66,7 @@ export async function setTodayRate(rateVesPerUsd: number, updatedBy: string): Pr
     id: date,
     date,
     rateVesPerUsd,
+    rateCopPerUsd,
     updatedBy,
     updatedAt: Date.now(),
   }

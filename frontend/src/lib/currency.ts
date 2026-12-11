@@ -2,8 +2,14 @@ import type { ChangePart, Currency } from '@/domain/types'
 
 export const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100
 
-export function toUsd(amount: number, currency: Currency, rateVesPerUsd: number): number {
+export function toUsd(
+  amount: number,
+  currency: Currency,
+  rateVesPerUsd: number,
+  rateCopPerUsd = 0,
+): number {
   if (currency === 'USD') return round2(amount)
+  if (currency === 'COP') return rateCopPerUsd > 0 ? round2(amount / rateCopPerUsd) : 0
   return round2(amount / rateVesPerUsd)
 }
 
@@ -81,10 +87,14 @@ export function buildChangeBreakdown(
 export function describeBreakdown(parts: ChangePart[]): string {
   if (parts.length === 0) return 'Sin vuelto'
   return parts
-    .map((part) =>
-      part.currency === 'USD'
-        ? `$${part.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : `Bs ${part.amount.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    )
+    .map((part) => {
+      if (part.currency === 'USD') {
+        return `$${part.amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      }
+      if (part.currency === 'COP') {
+        return `COP ${part.amount.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+      }
+      return `Bs ${part.amount.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    })
     .join(' + ')
 }

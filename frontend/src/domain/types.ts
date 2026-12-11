@@ -1,6 +1,6 @@
 export type Role = 'emprendedor' | 'organizador' | 'comprador'
 
-export type Currency = 'USD' | 'VES'
+export type Currency = 'USD' | 'VES' | 'COP'
 
 export type PaymentMethod = 'efectivo' | 'pago_movil' | 'divisas'
 
@@ -46,6 +46,7 @@ export interface ExchangeRate {
   id: string
   date: string
   rateVesPerUsd: number
+  rateCopPerUsd?: number
   updatedBy: string
   updatedAt: number
 }
@@ -61,6 +62,8 @@ export interface Payment {
 
 export interface SaleLine {
   productId: string
+  productVariantId?: number
+  colorName?: string
   name: string
   quantity: number
   unitPriceUsd: number
@@ -79,13 +82,16 @@ export interface Sale {
   cashierName: string
   createdAt: number
   rateVesPerUsd: number
+  rateCopPerUsd?: number
   lines: SaleLine[]
   totalUsd: number
   totalVes: number
+  totalCop?: number
   payments: Payment[]
   paidUsd: number
   changeUsd: number
   changeVes: number
+  changeCop?: number
   changeBreakdown: ChangePart[]
   status: SyncStatus
   attempts: number
@@ -116,4 +122,5 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
 export const CURRENCY_LABEL: Record<Currency, string> = {
   USD: 'Dólares',
   VES: 'Bolívares',
+  COP: 'Pesos (COP)',
 }

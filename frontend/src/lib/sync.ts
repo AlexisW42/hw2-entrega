@@ -20,21 +20,26 @@ async function pushSaleToLaravel(
   | { ok: true; duplicate: boolean; syncedAt: number }
   | { ok: false; retryable: boolean; message: string }
 > {
+  const changeUsdPart = sale.changeBreakdown.find((part) => part.currency === 'USD')?.amount ?? 0
+  const changeCopPart = sale.changeBreakdown.find((part) => part.currency === 'COP')?.amount ?? 0
+
   const payload = {
     stand_id: Number(sale.standId),
     client_sale_id: sale.id,
     sold_at: new Date(sale.createdAt).toISOString(),
     items: sale.lines.map((line) => ({
       product_id: Number(line.productId),
+      ...(line.productVariantId ? { product_variant_id: line.productVariantId } : {}),
       quantity: line.quantity,
     })),
     payments: sale.payments.map((payment) => ({
       method: payment.method,
-      currency: payment.currency === 'VES' ? 'BS' : 'USD',
+      currency: payment.currency === 'VES' ? 'BS' : payment.currency,
       amount: payment.amount,
       ...(payment.reference ? { reference: payment.reference } : {}),
     })),
-    change_usd: sale.changeUsd,
+    change_usd: changeUsdPart,
+    ...(changeCopPart > 0 ? { change_cop: changeCopPart } : {}),
   }
 
   try {
