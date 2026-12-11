@@ -50,23 +50,29 @@ export function summarizeChange(
   }
 }
 
-export type ChangeMode = 'ves' | 'usd' | 'mixed'
+export type ChangeMode = 'ves' | 'usd' | 'cop' | 'mixed'
 
 /**
  * Construye el desglose del vuelto en una o dos monedas.
  * - `ves`: todo el vuelto en bolívares.
  * - `usd`: todo el vuelto en dólares.
+ * - `cop`: todo el vuelto en pesos colombianos.
  * - `mixed`: dólares enteros + equivalente en Bs de los centavos restantes.
  */
 export function buildChangeBreakdown(
   changeUsd: number,
   rateVesPerUsd: number,
   mode: ChangeMode,
+  rateCopPerUsd = 0,
 ): ChangePart[] {
   if (changeUsd <= 0) return []
 
   if (mode === 'usd') {
     return [{ currency: 'USD', amount: round2(changeUsd) }]
+  }
+
+  if (mode === 'cop' && rateCopPerUsd > 0) {
+    return [{ currency: 'COP', amount: round2(changeUsd * rateCopPerUsd) }]
   }
 
   if (mode === 'ves') {

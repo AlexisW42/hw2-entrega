@@ -81,6 +81,7 @@ export function PosPage() {
   const isOnline = useConnectivity((state) => state.isOnline)
 
   const [rate, setRate] = useState(DEFAULT_RATE_VES_PER_USD)
+  const [rateCop, setRateCop] = useState(4200)
   const [query, setQuery] = useState('')
   const [method, setMethod] = useState<PaymentMethod>('efectivo')
   const [currency, setCurrency] = useState<Currency>('USD')
@@ -99,7 +100,10 @@ export function PosPage() {
 
   useEffect(() => {
     getTodayRate()
-      .then((record) => setRate(record.rateVesPerUsd))
+      .then((record) => {
+        setRate(record.rateVesPerUsd)
+        if (record.rateCopPerUsd) setRateCop(record.rateCopPerUsd)
+      })
       .catch(() => undefined)
   }, [])
 
@@ -167,10 +171,10 @@ export function PosPage() {
       : null
   const allPayments = currentPayment ? [...payments, currentPayment] : payments
   const paidUsd = round2(
-    allPayments.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate), 0),
+    allPayments.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate, rateCop), 0),
   )
   const change = summarizeChange(totalUsd, paidUsd, rate)
-  const breakdown = buildChangeBreakdown(change.changeUsd, rate, changeMode)
+  const breakdown = buildChangeBreakdown(change.changeUsd, rate, changeMode, rateCop)
 
   const quantityInCart = (productId: string) =>
     items.find((item) => item.productId === productId)?.quantity ?? 0
@@ -182,7 +186,12 @@ export function PosPage() {
   }
 
   const fillExact = () => {
-    const value = paymentCurrency === 'USD' ? totalUsd : totalVes
+    const value =
+      paymentCurrency === 'USD'
+        ? totalUsd
+        : paymentCurrency === 'COP'
+          ? round2(totalUsd * rateCop)
+          : totalVes
     setAmount(value > 0 ? value.toFixed(2) : '')
   }
 
@@ -243,7 +252,7 @@ export function PosPage() {
       }))
 
       const paid = round2(
-        effective.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate), 0),
+        effective.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate, rateCop), 0),
       )
       const summary = summarizeChange(totalUsd, paid, rate)
 
@@ -254,14 +263,17 @@ export function PosPage() {
         cashierName: user.name,
         createdAt: Date.now(),
         rateVesPerUsd: rate,
+        rateCopPerUsd: rateCop,
         lines,
         totalUsd,
         totalVes: round2(totalUsd * rate),
+        totalCop: round2(totalUsd * rateCop),
         payments: effective,
         paidUsd: paid,
         changeUsd: summary.changeUsd,
         changeVes: summary.changeVes,
-        changeBreakdown: buildChangeBreakdown(summary.changeUsd, rate, changeMode),
+        changeCop: round2(summary.changeUsd * rateCop),
+        changeBreakdown: buildChangeBreakdown(summary.changeUsd, rate, changeMode, rateCop),
         status: 'pending',
         attempts: 0,
       }
@@ -561,6 +573,7 @@ export function PosPage() {
                   options={[
                     { value: 'USD', label: 'Dólares ($)' },
                     { value: 'VES', label: 'Bolívares (Bs)' },
+                    { value: 'COP', label: 'Pesos (COP)' },
                   ]}
                 />
               ) : (
@@ -584,7 +597,7 @@ export function PosPage() {
                         className="pr-14"
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-muted">
-                        {paymentCurrency === 'USD' ? '$' : 'Bs'}
+                        {paymentCurrency === 'USD' ? '$' : paymentCurrency === 'COP' ? 'COP' : 'Bs'}
                       </span>
                     </div>
                   </Field>
@@ -654,7 +667,7 @@ export function PosPage() {
                     onClick={addPayment}
                     icon={<Plus className="h-4 w-4" />}
                   >
-                    Agregar pago ({formatUsd(toUsd(currentPayment.amount, currentPayment.currency, rate))})
+                    Agregar pago ({formatUsd(toUsd(currentPayment.amount, currentPayment.currency, rate, rateCop))})
                   </Button>
                 )}
               </div>
@@ -673,7 +686,7 @@ export function PosPage() {
                             {PAYMENT_METHOD_LABEL[payment.method]}
                           </span>
                           <span className="money ml-1.5 text-ink-muted">
-                            {formatUsd(toUsd(payment.amount, payment.currency, rate))}
+                            {formatUsd(toUsd(payment.amount, payment.currency, rate, rateCop))}
                           </span>
                           {payment.reference && (
                             <span className="ml-1 text-ink-muted">· ref {payment.reference}</span>
@@ -708,7 +721,9 @@ export function PosPage() {
                     </div>
                     <div className="flex items-center justify-between text-xs text-ink-muted">
                       <span>Equivalente</span>
-                      <span className="money">{formatVes(change.changeVes)}</span>
+                      <span className="money">
+                        {formatVes(change.changeVes)} · COP {round2(change.changeUsd * rateCop).toLocaleString('es-CO')}
+                      </span>
                     </div>
                     {change.changeUsd > 0 && (
                       <>
@@ -720,6 +735,7 @@ export function PosPage() {
                           options={[
                             { value: 'ves', label: 'En Bs' },
                             { value: 'usd', label: 'En $' },
+                            { value: 'cop', label: 'En COP' },
                             { value: 'mixed', label: 'Mixto' },
                           ]}
                         />
