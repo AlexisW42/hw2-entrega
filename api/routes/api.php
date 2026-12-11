@@ -1,39 +1,162 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\RoleController;
+use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\StandController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Autenticación JWT (prefijo: /api/auth)
+|--------------------------------------------------------------------------
+*/
 Route::prefix('auth')->group(function () {
+    // Registro de usuario.
+    // POST /api/auth/register
+    // Body JSON: { "name": "Ana", "email": "ana@example.com", "password": "password123", "role": "emprendedor" } ("role" opcional: "organizador" | "emprendedor")
     Route::post('/register', [AuthController::class, 'register']);
+
+    // Inicio de sesión y obtención de JWT.
+    // POST /api/auth/login
+    // Body JSON: { "email": "organizador@example.com", "password": "password" }
     Route::post('/login', [AuthController::class, 'login']);
 
     Route::middleware('auth:api')->group(function () {
+        // Perfil del usuario autenticado con sus roles.
+        // GET /api/auth/me | Header: Authorization: Bearer <token>
         Route::get('/me', [AuthController::class, 'me']);
+
+        // Cierra sesión e invalida el JWT actual.
+        // POST /api/auth/logout | Header: Authorization: Bearer <token> | Sin body
         Route::post('/logout', [AuthController::class, 'logout']);
+
+        // Renueva el JWT actual.
+        // POST /api/auth/refresh | Header: Authorization: Bearer <token> | Sin body
         Route::post('/refresh', [AuthController::class, 'refresh']);
     });
 });
 
+/*
+|--------------------------------------------------------------------------
+| Roles (público)
+|--------------------------------------------------------------------------
+*/
+// Lista roles disponibles o muestra uno por ID.
+// GET /api/roles | GET /api/roles/{id}
 Route::apiResource('roles', RoleController::class)->only(['index', 'show']);
 
+/*
+|--------------------------------------------------------------------------
+| Stands y Catálogo Público / QR (público)
+|--------------------------------------------------------------------------
+*/
+// Lista stands. Query opcional: ?only_active=1|0&user_id=2
+// GET /api/stands?only_active=1
 Route::get('/stands', [StandController::class, 'index']);
+
+// Detalle de un stand por ID.
+// GET /api/stands/{id}
 Route::get('/stands/{stand}', [StandController::class, 'show']);
+
+// Catálogo público de un stand para comprador por QR (por slug). Query opcional: ?only_available=1
+// GET /api/stands/stand-demo-iw/catalog?only_available=1
 Route::get('/stands/{stand:slug}/catalog', [StandController::class, 'catalog']);
 
+/*
+|--------------------------------------------------------------------------
+| Productos Públicos (público)
+|--------------------------------------------------------------------------
+*/
+// Lista productos. Query opcional: ?stand_id=1&stand_slug=stand-demo-iw&only_active=1&only_available=1
+// GET /api/products?stand_id=1&only_available=1
 Route::get('/products', [ProductController::class, 'index']);
+
+// Detalle de un producto por ID.
+// GET /api/products/{id}
 Route::get('/products/{product}', [ProductController::class, 'show']);
 
+/*
+|--------------------------------------------------------------------------
+| Tasa BCV (lectura pública)
+|--------------------------------------------------------------------------
+*/
+// Obtiene la tasa BCV del día (si no existe hoy la detecta automáticamente). Query opcional: ?refresh=1 para forzar recarga
+// GET /api/exchange-rate/today | GET /api/exchange-rate/today?refresh=1
+Route::get('/exchange-rate/today', [ExchangeRateController::class, 'today']);
+
+// Historial de tasas BCV registradas (más reciente primero).
+// GET /api/exchange-rates
+Route::get('/exchange-rates', [ExchangeRateController::class, 'index']);
+
+/*
+|--------------------------------------------------------------------------
+| Gestión de Stand, Catálogo, Stock y Ventas (JWT + rol organizador o emprendedor)
+| Header requerido: Authorization: Bearer <token>
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function () {
+    // Crear stand -> POST /api/stands
+    // Body JSON: { "name": "Mi Stand", "slug": "mi-stand" (opcional), "description": "...", "is_active": true }
+    // Actualizar stand -> PUT /api/stands/{id} | Body JSON: { "name": "...", "is_active": false }
+    // Eliminar stand -> DELETE /api/stands/{id}
     Route::apiResource('stands', StandController::class)->only(['store', 'update', 'destroy']);
+
+    // Crear producto -> POST /api/products
+    // Body JSON: { "stand_id": 1, "name": "Café", "description": "...", "sku": "CAF-01", "price_usd": 3.50, "stock": 20, "is_active": true }
+    // Actualizar producto -> PUT /api/products/{id} | Body JSON: { "name": "...", "price_usd": 4.00, "is_active": true }
+    // Eliminar producto -> DELETE /api/products/{id}
     Route::apiResource('products', ProductController::class)->only(['store', 'update', 'destroy']);
+
+    // Ajustar stock de un producto (entrada, salida o ajuste directo).
+    // POST /api/products/{id}/stock
+    // Body JSON: { "type": "in" | "out" | "adjustment", "quantity": 10, "reason": "Reposición" }
     Route::post('/products/{product}/stock', [ProductController::class, 'adjustStock']);
+
+    // Historial de movimientos de stock de un producto.
+    // GET /api/products/{id}/stock-movements
     Route::get('/products/{product}/stock-movements', [ProductController::class, 'stockMovements']);
+
+    // Listar ventas -> GET /api/sales?stand_id=1&date=2026-12-11 (emprendedor ve solo sus stands; organizador ve todos)
+    // Detalle de venta -> GET /api/sales/{id}
+    // Registrar venta -> POST /api/sales
+    // Body JSON:
+    // {
+    //   "stand_id": 1,
+    //   "client_sale_id": "uuid-opcional-para-offline",
+    //   "items": [{ "product_id": 1, "quantity": 2 }],
+    //   "payments": [
+    //     { "method": "divisas", "currency": "USD", "amount": 10.00 },
+    //     { "method": "pago_movil", "currency": "BS", "amount": 500.00, "reference": "123456" }
+    //   ],
+    //   "change_currency": "BS",   // opcional: "BS" | "USD" | "MIXTO"
+    //   "change_usd": 2.00         // opcional: monto del vuelto en USD (el resto se calcula en Bs)
+    // }
+    Route::apiResource('sales', SaleController::class)->only(['index', 'store', 'show']);
 });
 
+/*
+|--------------------------------------------------------------------------
+| Administración del Organizador (JWT + rol organizador)
+| Header requerido: Authorization: Bearer <token>
+|--------------------------------------------------------------------------
+*/
 Route::middleware(['auth:api', 'role:organizador'])->group(function () {
+    // Configurar o actualizar manualmente la tasa BCV para hoy (o una fecha específica).
+    // POST /api/exchange-rates
+    // Body JSON: { "rate": 939.3233, "effective_date": "2026-12-11" (opcional, por defecto hoy), "source": "bcv" (opcional) }
+    Route::post('/exchange-rates', [ExchangeRateController::class, 'store']);
+
+    // Forzar sincronización automática desde BCV (o respaldo DolarAPI) para hoy.
+    // POST /api/exchange-rates/sync | Sin body
+    Route::post('/exchange-rates/sync', [ExchangeRateController::class, 'sync']);
+
+    // CRUD de usuarios (solo organizador).
+    // GET /api/users | GET /api/users/{id} | DELETE /api/users/{id}
+    // POST /api/users -> Body JSON: { "name": "...", "email": "...", "password": "...", "roles": ["emprendedor"] }
+    // PUT /api/users/{id} -> Body JSON: { "name": "...", "roles": ["organizador"] }
     Route::apiResource('users', UserController::class);
 });
