@@ -8,6 +8,16 @@ export interface MetaRecord {
   value: unknown
 }
 
+export interface OutboxRecord {
+  id?: number
+  type: 'product_create' | 'product_update' | 'product_stock' | 'product_delete' | 'stand_update' | 'rate_update'
+  localId?: string
+  url: string
+  method: 'POST' | 'PUT' | 'DELETE'
+  body?: Record<string, unknown>
+  createdAt: number
+}
+
 class FeriaDB extends Dexie {
   users!: Table<User, string>
   stands!: Table<Stand, string>
@@ -15,6 +25,7 @@ class FeriaDB extends Dexie {
   sales!: Table<Sale, string>
   rates!: Table<ExchangeRate, string>
   meta!: Table<MetaRecord, string>
+  outbox!: Table<OutboxRecord, number>
 
   constructor() {
     super('iw-feria')
@@ -25,6 +36,15 @@ class FeriaDB extends Dexie {
       sales: 'id, standId, cashierId, createdAt, status',
       rates: 'id, date',
       meta: 'key',
+    })
+    this.version(2).stores({
+      users: 'id, role, standId, email',
+      stands: 'id, qrCode, category',
+      products: 'id, standId, name, stock',
+      sales: 'id, standId, cashierId, createdAt, status',
+      rates: 'id, date',
+      meta: 'key',
+      outbox: '++id, createdAt',
     })
   }
 }

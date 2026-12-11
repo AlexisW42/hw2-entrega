@@ -84,6 +84,19 @@ export function StandQrButton({ stand }: { stand: Stand }) {
           tagline: descInput.trim(),
           qrCode: normalizedSlug,
         })
+        await db.outbox.add({
+          type: 'stand_update',
+          url: `/api/stands/${stand.id}`,
+          method: 'PUT',
+          body: {
+            name: nameInput.trim(),
+            category: categoryInput.trim() || 'Feria IW',
+            description: descInput.trim() || null,
+            slug: normalizedSlug,
+          },
+          createdAt: Date.now(),
+        })
+        await useConnectivity.getState().refreshCounts()
       }
       setSlugInput(normalizedSlug)
       useToast.getState().push({

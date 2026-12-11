@@ -71,6 +71,20 @@ export async function setTodayRate(
     updatedAt: Date.now(),
   }
   await db.rates.put(record)
+  if (token) {
+    await db.outbox.add({
+      type: 'rate_update',
+      url: '/api/exchange-rates',
+      method: 'POST',
+      body: {
+        rate: rateVesPerUsd,
+        ...(rateCopPerUsd ? { rate_cop: rateCopPerUsd } : {}),
+        effective_date: date,
+      },
+      createdAt: Date.now(),
+    })
+    await useConnectivity.getState().refreshCounts()
+  }
   return record
 }
 

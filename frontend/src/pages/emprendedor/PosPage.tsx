@@ -62,6 +62,26 @@ function parseAmount(value: string): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+function mergePayments(list: Payment[]): Payment[] {
+  const merged: Payment[] = []
+  for (const payment of list) {
+    if (payment.method !== 'pago_movil') {
+      const idx = merged.findIndex(
+        (p) => p.method === payment.method && p.currency === payment.currency,
+      )
+      if (idx >= 0) {
+        merged[idx] = {
+          ...merged[idx],
+          amount: round2(merged[idx].amount + payment.amount),
+        }
+        continue
+      }
+    }
+    merged.push(payment)
+  }
+  return merged
+}
+
 export function PosPage() {
   const user = useAuth((state) => state.user)
   const standId = user?.standId ?? ''
@@ -83,9 +103,13 @@ export function PosPage() {
   const [rate, setRate] = useState(DEFAULT_RATE_VES_PER_USD)
   const [rateCop, setRateCop] = useState(4200)
   const [query, setQuery] = useState('')
-  const [method, setMethod] = useState<PaymentMethod>('efectivo')
+  const [method, setMethod] = useState<PaymentMethod | 'mixto'>('efectivo')
   const [currency, setCurrency] = useState<Currency>('USD')
   const [amount, setAmount] = useState('')
+  const [mixUsd, setMixUsd] = useState('')
+  const [mixVes, setMixVes] = useState('')
+  const [mixCop, setMixCop] = useState('')
+  const [mixPm, setMixPm] = useState('')
   const [reference, setReference] = useState('')
   const [bank, setBank] = useState(BANKS[0])
   const [phone, setPhone] = useState('')
@@ -157,8 +181,35 @@ export function PosPage() {
 
   const paymentCurrency: Currency = method === 'pago_movil' ? 'VES' : currency
   const typedAmount = parseAmount(amount)
+  const mixedPayments: Payment[] =
+    method === 'mixto'
+      ? [
+          ...(parseAmount(mixUsd) > 0
+            ? [{ method: 'efectivo' as const, currency: 'USD' as const, amount: parseAmount(mixUsd) }]
+            : []),
+          ...(parseAmount(mixVes) > 0
+            ? [{ method: 'efectivo' as const, currency: 'VES' as const, amount: parseAmount(mixVes) }]
+            : []),
+          ...(parseAmount(mixCop) > 0
+            ? [{ method: 'efectivo' as const, currency: 'COP' as const, amount: parseAmount(mixCop) }]
+            : []),
+          ...(parseAmount(mixPm) > 0
+            ? [
+                {
+                  method: 'pago_movil' as const,
+                  currency: 'VES' as const,
+                  amount: parseAmount(mixPm),
+                  reference: reference.trim() || undefined,
+                  bank,
+                  phone: phone.trim() || undefined,
+                },
+              ]
+            : []),
+        ]
+      : []
+
   const currentPayment: Payment | null =
-    typedAmount > 0
+    method !== 'mixto' && typedAmount > 0
       ? {
           method,
           currency: paymentCurrency,
@@ -168,7 +219,12 @@ export function PosPage() {
           phone: method === 'pago_movil' ? phone.trim() || undefined : undefined,
         }
       : null
-  const allPayments = currentPayment ? [...payments, currentPayment] : payments
+  const allPayments =
+    method === 'mixto'
+      ? [...payments, ...mixedPayments]
+      : currentPayment
+        ? [...payments, currentPayment]
+        : payments
   const paidUsd = round2(
     allPayments.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate, rateCop), 0),
   )
@@ -180,7 +236,7 @@ export function PosPage() {
       .filter((item) => item.productId === productId)
       .reduce((sum, item) => sum + item.quantity, 0)
 
-  const changeMethod = (next: PaymentMethod) => {
+  const changeMethod = (next: PaymentMethod | 'mixto') => {
     setMethod(next)
     if (next === 'pago_movil') setCurrency('VES')
   }
@@ -203,7 +259,7 @@ export function PosPage() {
 
   const addPayment = () => {
     if (!currentPayment) return
-    setPayments((prev) => [...prev, currentPayment])
+    setPayments((prev) => mergePayments([...prev, currentPayment]))
     setAmount('')
     setReference('')
     setPhone('')
@@ -217,6 +273,10 @@ export function PosPage() {
     clearCart()
     setPayments([])
     setAmount('')
+    setMixUsd('')
+    setMixVes('')
+    setMixCop('')
+    setMixPm('')
     setReference('')
     setPhone('')
     setInlineDup([])
@@ -327,7 +387,7 @@ export function PosPage() {
       useToast.getState().push({ tone: 'warning', title: 'Ticket vacío', description: 'Agrega productos para vender.' })
       return
     }
-    const effective = allPayments.filter((payment) => payment.amount > 0)
+    const effective = mergePayments(allPayments.filter((payment) => payment.amount > 0))
     if (effective.length === 0) {
       useToast.getState().push({ tone: 'warning', title: 'Registra el pago', description: 'Ingresa el monto recibido.' })
       return
@@ -609,7 +669,7 @@ export function PosPage() {
             <div className="space-y-3 border-t border-line bg-paper/50 px-4 py-3.5">
               <div>
                 <p className="label">Método de pago</p>
-                <Segmented<PaymentMethod>
+                <Segmented<PaymentMethod | 'mixto'>
                   ariaLabel="Método de pago"
                   value={method}
                   onChange={changeMethod}
@@ -621,6 +681,7 @@ export function PosPage() {
                       label: 'Pago móvil',
                       icon: <Smartphone className="h-4 w-4" />,
                     },
+                    { value: 'mixto', label: 'Mixto', icon: <DollarSign className="h-4 w-4" /> },
                   ]}
                 />
               </div>
@@ -637,15 +698,68 @@ export function PosPage() {
                     { value: 'COP', label: 'Pesos (COP)' },
                   ]}
                 />
-              ) : (
+              ) : method === 'pago_movil' ? (
                 <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink-muted">
-                  {method === 'pago_movil'
-                    ? 'El pago móvil se registra en bolívares (Bs).'
-                    : 'Las divisas se registran en dólares ($).'}
+                  El pago móvil se registra en bolívares (Bs).
                 </p>
-              )}
+              ) : null}
 
-              <div>
+              {method === 'mixto' ? (
+                <div className="space-y-2.5 rounded-xl border border-line bg-surface p-3">
+                  <p className="text-[11px] font-medium text-ink-muted">
+                    Ingresa lo que entrega el cliente en cada moneda:
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Field label="Dólares ($)" htmlFor="mix-usd">
+                      <Input
+                        id="mix-usd"
+                        inputMode="decimal"
+                        value={mixUsd}
+                        onChange={(e) => setMixUsd(e.target.value)}
+                        placeholder="0,00"
+                      />
+                    </Field>
+                    <Field label="Bolívares (Bs)" htmlFor="mix-ves">
+                      <Input
+                        id="mix-ves"
+                        inputMode="decimal"
+                        value={mixVes}
+                        onChange={(e) => setMixVes(e.target.value)}
+                        placeholder="0,00"
+                      />
+                    </Field>
+                    <Field label="Pesos (COP)" htmlFor="mix-cop">
+                      <Input
+                        id="mix-cop"
+                        inputMode="decimal"
+                        value={mixCop}
+                        onChange={(e) => setMixCop(e.target.value)}
+                        placeholder="0"
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 border-t border-line pt-2">
+                    <Field label="Pago móvil (Bs, opc.)" htmlFor="mix-pm">
+                      <Input
+                        id="mix-pm"
+                        inputMode="decimal"
+                        value={mixPm}
+                        onChange={(e) => setMixPm(e.target.value)}
+                        placeholder="0,00"
+                      />
+                    </Field>
+                    <Field label="Referencia móvil" htmlFor="mix-pm-ref">
+                      <Input
+                        id="mix-pm-ref"
+                        value={reference}
+                        onChange={(e) => setReference(e.target.value)}
+                        placeholder="Ej. 001234"
+                      />
+                    </Field>
+                  </div>
+                </div>
+              ) : (
+                <div>
                 <div className="flex items-end gap-2">
                   <Field label="Monto recibido" className="flex-1" htmlFor="payment-amount">
                     <div className="relative">
@@ -741,6 +855,7 @@ export function PosPage() {
                   </Button>
                 )}
               </div>
+              )}
 
               {payments.length > 0 && (
                 <div>
