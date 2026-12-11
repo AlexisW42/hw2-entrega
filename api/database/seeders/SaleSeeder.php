@@ -34,11 +34,11 @@ class SaleSeeder extends Seeder
     {
         $stands = Stand::query()
             ->where('is_active', true)
-            ->whereHas('products', fn ($query) => $query->where('is_active', true))
+            ->whereHas('products', fn($query) => $query->where('is_active', true))
             ->with([
                 'user',
-                'products' => fn ($query) => $query->where('is_active', true)
-                    ->with(['variants' => fn ($variants) => $variants->where('is_active', true)]),
+                'products' => fn($query) => $query->where('is_active', true)
+                    ->with(['variants' => fn($variants) => $variants->where('is_active', true)]),
             ])
             ->get();
 
@@ -143,6 +143,7 @@ class SaleSeeder extends Seeder
 
         $sale = Sale::create([
             'client_sale_id' => $this->nextClientSaleId($soldAt),
+            'receipt_token' => (string) Str::uuid(),
             'stand_id' => $stand->id,
             'user_id' => $seller->id,
             'exchange_rate' => $rate,
@@ -342,11 +343,11 @@ class SaleSeeder extends Seeder
 
     private function nextPagoMovilReference(): string
     {
-        return 'PM-'.str_pad((string) ++$this->sequence, 5, '0', STR_PAD_LEFT).'-'.Str::upper(Str::random(6));
+        return 'PM-' . str_pad((string) ++$this->sequence, 5, '0', STR_PAD_LEFT) . '-' . Str::upper(Str::random(6));
     }
 
     private function nextClientSaleId(Carbon $soldAt): string
     {
-        return 'seed-sale-'.$soldAt->format('Ymd').'-'.str_pad((string) ++$this->sequence, 6, '0', STR_PAD_LEFT);
+        return 'seed-sale-' . $soldAt->format('Ymd') . '-' . str_pad((string) ++$this->sequence, 6, '0', STR_PAD_LEFT);
     }
 }
