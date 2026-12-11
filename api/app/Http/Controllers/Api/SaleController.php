@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ExchangeRate;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SalePayment;
@@ -73,6 +74,7 @@ class SaleController extends Controller
             'sold_at' => ['nullable', 'date'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'items.*.product_variant_id' => ['nullable', 'integer', 'exists:product_variants,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'payments' => ['required', 'array', 'min:1'],
             'payments.*.method' => ['required', 'string', Rule::in([
@@ -150,9 +152,32 @@ class SaleController extends Controller
                     }
 
                     $qty = (int) $itemData['quantity'];
-                    $product->decrementStockForSale($qty, $user->id, 'Venta');
-
+                    $variantId = $itemData['product_variant_id'] ?? null;
+                    $colorName = null;
                     $unitUsd = (float) $product->price_usd;
+
+                    if ($variantId) {
+                        /** @var ProductVariant $variant */
+                        $variant = ProductVariant::findOrFail($variantId);
+                        if ($variant->product_id !== $product->id) {
+                            throw new InvalidArgumentException("La variación de color seleccionada no pertenece a '{$product->name}'.");
+                        }
+                        if (! $variant->is_active) {
+                            throw new InvalidArgumentException("La variación '{$variant->color_name}' no está activa.");
+                        }
+
+                        $variant->decrementStockForSale($qty, $user->id, "Venta ({$variant->color_name})");
+                        $colorName = $variant->color_name;
+                        if ($variant->price_usd !== null) {
+                            $unitUsd = (float) $variant->price_usd;
+                        }
+                    } else {
+                        if ($product->variants()->where('is_active', true)->exists()) {
+                            throw new InvalidArgumentException("Debe seleccionar una variación de color (product_variant_id) para '{$product->name}'.");
+                        }
+                        $product->decrementStockForSale($qty, $user->id, 'Venta');
+                    }
+
                     $unitBs = round($unitUsd * $rate, 2);
                     $unitCop = $rateCop > 0 ? round($unitUsd * $rateCop, 2) : 0.0;
                     $subtotalUsd = round($unitUsd * $qty, 2);
@@ -163,7 +188,9 @@ class SaleController extends Controller
 
                     $preparedItems[] = [
                         'product_id' => $product->id,
+                        'product_variant_id' => $variantId,
                         'product_name' => $product->name,
+                        'color_name' => $colorName,
                         'quantity' => $qty,
                         'unit_price_usd' => $unitUsd,
                         'unit_price_bs' => $unitBs,

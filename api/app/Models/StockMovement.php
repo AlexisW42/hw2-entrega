@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['product_id', 'user_id', 'type', 'quantity', 'previous_stock', 'new_stock', 'reason'])]
+#[Fillable(['product_id', 'product_variant_id', 'user_id', 'type', 'quantity', 'previous_stock', 'new_stock', 'reason'])]
 class StockMovement extends Model
 {
     public const TYPE_IN = 'in';
@@ -17,6 +17,11 @@ class StockMovement extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'product_variant_id');
     }
 
     public function user(): BelongsTo

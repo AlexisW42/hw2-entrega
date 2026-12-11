@@ -138,4 +138,82 @@ class CatalogStockTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $product->decrementStockForSale(1);
     }
+
+    public function test_product_supports_categories_multiple_images_and_color_variants_with_sales(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $emprendedor = User::where('email', 'emprendedor@example.com')->firstOrFail();
+        $token = auth('api')->login($emprendedor);
+        $stand = Stand::where('slug', 'stand-demo-iw')->firstOrFail();
+
+        // List seeded categories and create a new one
+        $this->getJson('/api/categories')->assertOk()->assertJsonCount(5);
+
+        $categoryId = $this->withToken($token)->postJson('/api/categories', [
+            'name' => 'Edición Limitada',
+        ])->assertCreated()->json('id');
+
+        // Create product with category, 2 images, and 2 color variants
+        $productResponse = $this->withToken($token)->postJson('/api/products', [
+            'stand_id' => $stand->id,
+            'category_id' => $categoryId,
+            'name' => 'Franela IW 2026',
+            'price_usd' => 10.00,
+            'images' => [
+                'https://example.com/franela-frente.jpg',
+                ['url' => 'https://example.com/franela-espalda.jpg', 'alt' => 'Espalda', 'is_primary' => false],
+            ],
+            'variants' => [
+                ['color_name' => 'Negro', 'color_hex' => '#000000', 'stock' => 4],
+                ['color_name' => 'Blanco', 'color_hex' => '#FFFFFF', 'stock' => 6, 'price_usd' => 12.00],
+            ],
+        ]);
+
+        $productResponse->assertCreated()
+            ->assertJsonPath('category.id', $categoryId)
+            ->assertJsonPath('stock', 10)
+            ->assertJsonCount(2, 'images')
+            ->assertJsonCount(2, 'variants');
+
+        $productId = $productResponse->json('id');
+        $blancoVariantId = $productResponse->json('variants.1.id');
+
+        // Filter products by category
+        $this->getJson("/api/products?category_id={$categoryId}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $productId);
+
+        // Adjust stock of a specific color variant (+2 -> Blanco=8, total=12)
+        $this->withToken($token)->postJson("/api/products/{$productId}/stock", [
+            'product_variant_id' => $blancoVariantId,
+            'type' => 'in',
+            'quantity' => 2,
+            'reason' => 'Reposición blanco',
+        ])->assertOk()
+            ->assertJsonPath('product.stock', 12)
+            ->assertJsonPath('movement.product_variant_id', $blancoVariantId);
+
+        // Selling without product_variant_id on a product with variants -> 422
+        $this->withToken($token)->postJson('/api/sales', [
+            'stand_id' => $stand->id,
+            'items' => [['product_id' => $productId, 'quantity' => 1]],
+            'payments' => [['method' => 'divisas', 'currency' => 'USD', 'amount' => 12.00]],
+        ])->assertUnprocessable();
+
+        // Selling Blanco variant (price_usd override 12.00 x 2 = $24.00)
+        $this->withToken($token)->postJson('/api/sales', [
+            'stand_id' => $stand->id,
+            'items' => [['product_id' => $productId, 'product_variant_id' => $blancoVariantId, 'quantity' => 2]],
+            'payments' => [['method' => 'divisas', 'currency' => 'USD', 'amount' => 24.00]],
+        ])->assertCreated()
+            ->assertJsonPath('sale.total_usd', '24.00')
+            ->assertJsonPath('sale.items.0.color_name', 'Blanco');
+
+        $this->getJson("/api/products/{$productId}")
+            ->assertOk()
+            ->assertJsonPath('stock', 10)
+            ->assertJsonPath('variants.1.stock', 6);
+    }
 }

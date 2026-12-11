@@ -87,8 +87,18 @@ class StandController extends Controller
         }
 
         $productsQuery = $stand->products()
+            ->with(['category:id,name,slug', 'images', 'variants'])
             ->where('is_active', true)
             ->orderBy('name');
+
+        if ($request->filled('category_id')) {
+            $productsQuery->where('category_id', $request->integer('category_id'));
+        }
+
+        if ($request->filled('category_slug')) {
+            $categorySlug = $request->string('category_slug')->toString();
+            $productsQuery->whereHas('category', fn ($q) => $q->where('slug', $categorySlug));
+        }
 
         if ($request->boolean('only_available')) {
             $productsQuery->where('stock', '>', 0);

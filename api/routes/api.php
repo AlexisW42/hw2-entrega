@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\RoleController;
@@ -48,6 +49,15 @@ Route::prefix('auth')->group(function () {
 // Lista roles disponibles o muestra uno por ID.
 // GET /api/roles | GET /api/roles/{id}
 Route::apiResource('roles', RoleController::class)->only(['index', 'show']);
+
+/*
+|--------------------------------------------------------------------------
+| Categorías de Productos (lectura pública)
+|--------------------------------------------------------------------------
+*/
+// Lista categorías o muestra una por ID.
+// GET /api/categories | GET /api/categories/{id}
+Route::apiResource('categories', CategoryController::class)->only(['index', 'show']);
 
 /*
 |--------------------------------------------------------------------------
@@ -106,15 +116,30 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // Eliminar stand -> DELETE /api/stands/{id}
     Route::apiResource('stands', StandController::class)->only(['store', 'update', 'destroy']);
 
+    // Crear categoría -> POST /api/categories
+    // Body JSON: { "name": "Artesanía", "slug": "artesania" (opcional), "description": "..." }
+    Route::post('/categories', [CategoryController::class, 'store']);
+
     // Crear producto -> POST /api/products
-    // Body JSON: { "stand_id": 1, "name": "Café", "description": "...", "sku": "CAF-01", "price_usd": 3.50, "stock": 20, "is_active": true }
-    // Actualizar producto -> PUT /api/products/{id} | Body JSON: { "name": "...", "price_usd": 4.00, "is_active": true }
+    // Body JSON (admite category_id, varias imágenes en "images" y variaciones por color en "variants"):
+    // {
+    //   "stand_id": 1,
+    //   "category_id": 1,
+    //   "name": "Franela IW",
+    //   "price_usd": 12.00,
+    //   "images": ["https://.../img1.jpg", { "url": "https://.../img2.jpg", "alt": "Espalda", "is_primary": false }],
+    //   "variants": [
+    //     { "color_name": "Negro", "color_hex": "#000000", "stock": 10 },
+    //     { "color_name": "Blanco", "color_hex": "#FFFFFF", "stock": 5, "price_usd": 13.00 }
+    //   ]
+    // }
+    // Actualizar producto -> PUT /api/products/{id} (mismos campos opcionales)
     // Eliminar producto -> DELETE /api/products/{id}
     Route::apiResource('products', ProductController::class)->only(['store', 'update', 'destroy']);
 
-    // Ajustar stock de un producto (entrada, salida o ajuste directo).
+    // Ajustar stock de un producto (o de una variación específica con "product_variant_id").
     // POST /api/products/{id}/stock
-    // Body JSON: { "type": "in" | "out" | "adjustment", "quantity": 10, "reason": "Reposición" }
+    // Body JSON: { "type": "in" | "out" | "adjustment", "quantity": 10, "product_variant_id": 2 (opcional), "reason": "Reposición" }
     Route::post('/products/{product}/stock', [ProductController::class, 'adjustStock']);
 
     // Historial de movimientos de stock de un producto.
@@ -160,6 +185,10 @@ Route::middleware(['auth:api', 'role:organizador'])->group(function () {
     // Forzar sincronización automática desde BCV (o respaldo DolarAPI) para hoy.
     // POST /api/exchange-rates/sync | Sin body
     Route::post('/exchange-rates/sync', [ExchangeRateController::class, 'sync']);
+
+    // Actualizar o eliminar categorías (solo organizador).
+    // PUT /api/categories/{id} | DELETE /api/categories/{id}
+    Route::apiResource('categories', CategoryController::class)->only(['update', 'destroy']);
 
     // CRUD de usuarios (solo organizador).
     // GET /api/users | GET /api/users/{id} | DELETE /api/users/{id}

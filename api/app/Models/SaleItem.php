@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'sale_id',
     'product_id',
+    'product_variant_id',
     'product_name',
+    'color_name',
     'quantity',
     'unit_price_usd',
     'unit_price_bs',
@@ -28,6 +30,11 @@ class SaleItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'product_variant_id');
     }
 
     protected function casts(): array

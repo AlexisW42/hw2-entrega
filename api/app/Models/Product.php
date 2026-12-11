@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
-#[Fillable(['stand_id', 'name', 'description', 'sku', 'price_usd', 'stock', 'is_active', 'image_url'])]
+#[Fillable(['stand_id', 'category_id', 'name', 'description', 'sku', 'price_usd', 'stock', 'is_active', 'image_url'])]
 class Product extends Model
 {
     /**
@@ -18,6 +18,40 @@ class Product extends Model
     public function stand(): BelongsTo
     {
         return $this->belongsTo(Stand::class);
+    }
+
+    /**
+     * Category of this product.
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Gallery images for this product.
+     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Color variations for this product.
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('id');
+    }
+
+    /**
+     * Sync total product stock from its active variants.
+     */
+    public function syncStockFromVariants(): void
+    {
+        $total = (int) $this->variants()->where('is_active', true)->sum('stock');
+        $this->update(['stock' => $total]);
+        $this->stock = $total;
     }
 
     /**
