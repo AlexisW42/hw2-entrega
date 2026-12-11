@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ExchangeRate;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\Stand;
 use App\Models\User;
@@ -90,9 +92,23 @@ class StandController extends Controller
             $productsQuery->where('stock', '>', 0);
         }
 
+        $rate = ExchangeRate::currentRate();
+        $products = $productsQuery->get()->map(function (Product $product) use ($rate) {
+            $priceUsd = (float) $product->price_usd;
+            $product->setAttribute('price_bs', $rate ? number_format(round($priceUsd * (float) $rate->rate, 2), 2, '.', '') : null);
+            $product->setAttribute('price_cop', ($rate && $rate->rate_cop) ? number_format(round($priceUsd * (float) $rate->rate_cop, 2), 2, '.', '') : null);
+
+            return $product;
+        });
+
         return response()->json([
             'stand' => $stand->load('user:id,name'),
-            'products' => $productsQuery->get(),
+            'exchange_rate' => $rate ? [
+                'rate_bs' => $rate->rate,
+                'rate_cop' => $rate->rate_cop,
+                'effective_date' => $rate->effective_date?->toDateString(),
+            ] : null,
+            'products' => $products,
         ]);
     }
 

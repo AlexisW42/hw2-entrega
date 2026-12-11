@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'amount',
     'amount_usd',
     'amount_bs',
+    'amount_cop',
     'reference',
 ])]
 class SalePayment extends Model
@@ -23,6 +24,7 @@ class SalePayment extends Model
 
     public const CURRENCY_USD = 'USD';
     public const CURRENCY_BS = 'BS';
+    public const CURRENCY_COP = 'COP';
 
     public function sale(): BelongsTo
     {
@@ -35,6 +37,7 @@ class SalePayment extends Model
             'amount' => 'decimal:2',
             'amount_usd' => 'decimal:2',
             'amount_bs' => 'decimal:2',
+            'amount_cop' => 'decimal:2',
         ];
     }
 }

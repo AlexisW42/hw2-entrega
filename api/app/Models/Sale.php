@@ -12,12 +12,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'stand_id',
     'user_id',
     'exchange_rate',
+    'exchange_rate_cop',
     'total_usd',
     'total_bs',
+    'total_cop',
     'paid_usd',
     'paid_bs',
+    'paid_cop',
     'change_usd',
     'change_bs',
+    'change_cop',
     'status',
     'sold_at',
 ])]
@@ -50,12 +54,16 @@ class Sale extends Model
     {
         return [
             'exchange_rate' => 'decimal:4',
+            'exchange_rate_cop' => 'decimal:4',
             'total_usd' => 'decimal:2',
             'total_bs' => 'decimal:2',
+            'total_cop' => 'decimal:2',
             'paid_usd' => 'decimal:2',
             'paid_bs' => 'decimal:2',
+            'paid_cop' => 'decimal:2',
             'change_usd' => 'decimal:2',
             'change_bs' => 'decimal:2',
+            'change_cop' => 'decimal:2',
             'sold_at' => 'datetime',
         ];
     }

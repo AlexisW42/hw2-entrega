@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['rate', 'effective_date', 'source', 'user_id'])]
+#[Fillable(['rate', 'rate_cop', 'effective_date', 'source', 'user_id'])]
 class ExchangeRate extends Model
 {
     public function user(): BelongsTo
@@ -30,6 +30,7 @@ class ExchangeRate extends Model
     {
         return [
             'rate' => 'decimal:4',
+            'rate_cop' => 'decimal:4',
             'effective_date' => 'date:Y-m-d',
         ];
     }

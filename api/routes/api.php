@@ -134,10 +134,12 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     //   "items": [{ "product_id": 1, "quantity": 2 }],
     //   "payments": [
     //     { "method": "divisas", "currency": "USD", "amount": 10.00 },
+    //     { "method": "efectivo", "currency": "COP", "amount": 8400.00 },
     //     { "method": "pago_movil", "currency": "BS", "amount": 500.00, "reference": "123456" }
     //   ],
-    //   "change_currency": "BS",   // opcional: "BS" | "USD" | "MIXTO"
-    //   "change_usd": 2.00         // opcional: monto del vuelto en USD (el resto se calcula en Bs)
+    //   "change_currency": "BS",   // opcional: "BS" | "USD" | "COP" | "MIXTO"
+    //   "change_usd": 2.00,        // opcional: monto del vuelto en USD
+    //   "change_cop": 4200.00      // opcional: monto del vuelto en COP (el resto se calcula en Bs)
     // }
     Route::apiResource('sales', SaleController::class)->only(['index', 'store', 'show']);
 });
@@ -149,9 +151,9 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth:api', 'role:organizador'])->group(function () {
-    // Configurar o actualizar manualmente la tasa BCV para hoy (o una fecha específica).
+    // Configurar o actualizar manualmente las tasas BCV (Bs) y COP para hoy (o una fecha específica).
     // POST /api/exchange-rates
-    // Body JSON: { "rate": 939.3233, "effective_date": "2026-12-11" (opcional, por defecto hoy), "source": "bcv" (opcional) }
+    // Body JSON: { "rate": 939.3233, "rate_cop": 4200.00, "effective_date": "2026-12-11" (opcional), "source": "bcv" (opcional) }
     Route::post('/exchange-rates', [ExchangeRateController::class, 'store']);
 
     // Forzar sincronización automática desde BCV (o respaldo DolarAPI) para hoy.

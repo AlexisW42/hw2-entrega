@@ -226,4 +226,46 @@ class SaleExchangeRateTest extends TestCase
             ->assertOk()
             ->assertJsonPath('rate', '941.1500');
     }
+
+    public function test_catalog_and_sales_support_colombian_pesos_cop(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        // Seeded rate: Bs 50.00, COP 4200.00
+        // Café Cold Brew: $3.50 -> Bs 175.00, COP 14700.00
+        $this->getJson('/api/stands/stand-demo-iw/catalog')
+            ->assertOk()
+            ->assertJsonPath('exchange_rate.rate_cop', '4200.0000')
+            ->assertJsonFragment([
+                'sku' => 'CAF-001',
+                'price_usd' => '3.50',
+                'price_bs' => '175.00',
+                'price_cop' => '14700.00',
+            ]);
+
+        $emprendedor = User::where('email', 'emprendedor@example.com')->firstOrFail();
+        $token = auth('api')->login($emprendedor);
+        $stand = Stand::where('slug', 'stand-demo-iw')->firstOrFail();
+        $cafe = Product::where('sku', 'CAF-001')->firstOrFail(); // $3.50
+
+        // Pay COP 21,000.00 ($5.00 USD) -> Total due $3.50 -> Change $1.50 (COP 6,300.00 or Bs 75.00)
+        // Request mixed change: $1.00 USD + remaining $0.50 in Bs (Bs 25.00), or full change in COP
+        $this->withToken($token)->postJson('/api/sales', [
+            'stand_id' => $stand->id,
+            'items' => [['product_id' => $cafe->id, 'quantity' => 1]],
+            'payments' => [[
+                'method' => 'efectivo',
+                'currency' => 'COP',
+                'amount' => 21000.00,
+            ]],
+            'change_currency' => 'COP',
+        ])->assertCreated()
+            ->assertJsonPath('sale.total_usd', '3.50')
+            ->assertJsonPath('sale.total_cop', '14700.00')
+            ->assertJsonPath('sale.paid_usd', '5.00')
+            ->assertJsonPath('sale.paid_cop', '21000.00')
+            ->assertJsonPath('sale.change_cop', '6300.00')
+            ->assertJsonPath('sale.change_usd', '0.00')
+            ->assertJsonPath('sale.change_bs', '0.00');
+    }
 }

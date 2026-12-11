@@ -55,22 +55,28 @@ class ExchangeRateController extends Controller
     }
 
     /**
-     * Store or update the BCV exchange rate for a given date (default today).
+     * Store or update the BCV (Bs) and COP exchange rates for a given date (default today).
      */
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'rate' => ['required', 'numeric', 'gt:0'],
+            'rate_cop' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'effective_date' => ['sometimes', 'date'],
             'source' => ['sometimes', 'string', 'max:50'],
         ]);
 
         $date = $validated['effective_date'] ?? now()->toDateString();
+        $existing = ExchangeRate::whereDate('effective_date', $date)->first();
+        $fallbackCop = ExchangeRate::whereNotNull('rate_cop')->orderByDesc('effective_date')->value('rate_cop');
 
         $exchangeRate = ExchangeRate::updateOrCreate(
             ['effective_date' => $date],
             [
                 'rate' => $validated['rate'],
+                'rate_cop' => array_key_exists('rate_cop', $validated)
+                    ? $validated['rate_cop']
+                    : ($existing?->rate_cop ?? $fallbackCop),
                 'source' => $validated['source'] ?? 'bcv',
                 'user_id' => $request->user()?->id,
             ]

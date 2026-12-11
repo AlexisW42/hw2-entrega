@@ -13,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'quantity',
     'unit_price_usd',
     'unit_price_bs',
+    'unit_price_cop',
     'subtotal_usd',
     'subtotal_bs',
+    'subtotal_cop',
 ])]
 class SaleItem extends Model
 {
@@ -34,8 +36,10 @@ class SaleItem extends Model
             'quantity' => 'integer',
             'unit_price_usd' => 'decimal:2',
             'unit_price_bs' => 'decimal:2',
+            'unit_price_cop' => 'decimal:2',
             'subtotal_usd' => 'decimal:2',
             'subtotal_bs' => 'decimal:2',
+            'subtotal_cop' => 'decimal:2',
         ];
     }
 }

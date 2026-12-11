@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\ExchangeRate;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\Stand;
@@ -39,7 +40,10 @@ class ProductController extends Controller
             $query->where('stock', '>', 0);
         }
 
-        return response()->json($query->get());
+        $rate = ExchangeRate::currentRate();
+        $products = $query->get()->map(fn (Product $product) => $this->appendConvertedPrices($product, $rate));
+
+        return response()->json($products);
     }
 
     /**
@@ -91,7 +95,11 @@ class ProductController extends Controller
      */
     public function show(Product $product): JsonResponse
     {
-        return response()->json($product->load('stand:id,name,slug'));
+        $rate = ExchangeRate::currentRate();
+
+        return response()->json(
+            $this->appendConvertedPrices($product->load('stand:id,name,slug'), $rate)
+        );
     }
 
     /**
@@ -185,6 +193,15 @@ class ProductController extends Controller
             ->get();
 
         return response()->json($movements);
+    }
+
+    private function appendConvertedPrices(Product $product, ?ExchangeRate $rate): Product
+    {
+        $priceUsd = (float) $product->price_usd;
+        $product->setAttribute('price_bs', $rate ? number_format(round($priceUsd * (float) $rate->rate, 2), 2, '.', '') : null);
+        $product->setAttribute('price_cop', ($rate && $rate->rate_cop) ? number_format(round($priceUsd * (float) $rate->rate_cop, 2), 2, '.', '') : null);
+
+        return $product;
     }
 
     private function canManageStand(User $user, Stand $stand): bool

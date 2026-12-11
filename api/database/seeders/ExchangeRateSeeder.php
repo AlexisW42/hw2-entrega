@@ -19,6 +19,7 @@ class ExchangeRateSeeder extends Seeder
             ['effective_date' => now()->toDateString()],
             [
                 'rate' => 50.0000,
+                'rate_cop' => 4200.0000,
                 'source' => 'bcv',
                 'user_id' => $organizador?->id,
             ]

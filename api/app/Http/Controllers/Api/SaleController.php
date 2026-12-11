@@ -83,11 +83,13 @@ class SaleController extends Controller
             'payments.*.currency' => ['required', 'string', Rule::in([
                 SalePayment::CURRENCY_USD,
                 SalePayment::CURRENCY_BS,
+                SalePayment::CURRENCY_COP,
             ])],
             'payments.*.amount' => ['required', 'numeric', 'gt:0'],
             'payments.*.reference' => ['nullable', 'string', 'max:100'],
-            'change_currency' => ['sometimes', 'string', Rule::in(['USD', 'BS', 'MIXTO'])],
+            'change_currency' => ['sometimes', 'string', Rule::in(['USD', 'BS', 'COP', 'MIXTO'])],
             'change_usd' => ['sometimes', 'numeric', 'min:0'],
+            'change_cop' => ['sometimes', 'numeric', 'min:0'],
         ]);
 
         /** @var User $user */
@@ -113,13 +115,25 @@ class SaleController extends Controller
             return response()->json(['message' => 'No hay tasa BCV configurada para calcular la venta.'], 422);
         }
         $rate = (float) $exchangeRateModel->rate;
+        $rateCop = $exchangeRateModel->rate_cop ? (float) $exchangeRateModel->rate_cop : 0.0;
+
+        foreach ($validated['payments'] as $payment) {
+            if ($payment['currency'] === SalePayment::CURRENCY_COP && $rateCop <= 0) {
+                return response()->json(['message' => 'No hay tasa de pesos colombianos (COP) configurada.'], 422);
+            }
+        }
+        if (($validated['change_currency'] ?? null) === 'COP' || ! empty($validated['change_cop'])) {
+            if ($rateCop <= 0) {
+                return response()->json(['message' => 'No hay tasa de pesos colombianos (COP) configurada para el vuelto.'], 422);
+            }
+        }
 
         if ($duplicateMessage = $this->checkDuplicatePagoMovil($validated['payments'])) {
             return response()->json(['message' => $duplicateMessage], 422);
         }
 
         try {
-            $result = DB::transaction(function () use ($validated, $stand, $user, $rate) {
+            $result = DB::transaction(function () use ($validated, $stand, $user, $rate, $rateCop) {
                 $totalUsd = 0.0;
                 $preparedItems = [];
 
@@ -140,8 +154,10 @@ class SaleController extends Controller
 
                     $unitUsd = (float) $product->price_usd;
                     $unitBs = round($unitUsd * $rate, 2);
+                    $unitCop = $rateCop > 0 ? round($unitUsd * $rateCop, 2) : 0.0;
                     $subtotalUsd = round($unitUsd * $qty, 2);
                     $subtotalBs = round($subtotalUsd * $rate, 2);
+                    $subtotalCop = $rateCop > 0 ? round($subtotalUsd * $rateCop, 2) : 0.0;
 
                     $totalUsd = round($totalUsd + $subtotalUsd, 2);
 
@@ -151,15 +167,19 @@ class SaleController extends Controller
                         'quantity' => $qty,
                         'unit_price_usd' => $unitUsd,
                         'unit_price_bs' => $unitBs,
+                        'unit_price_cop' => $unitCop,
                         'subtotal_usd' => $subtotalUsd,
                         'subtotal_bs' => $subtotalBs,
+                        'subtotal_cop' => $subtotalCop,
                     ];
                 }
 
                 $totalBs = round($totalUsd * $rate, 2);
+                $totalCop = $rateCop > 0 ? round($totalUsd * $rateCop, 2) : 0.0;
 
                 $paidUsd = 0.0;
                 $paidBs = 0.0;
+                $paidCop = 0.0;
                 $preparedPayments = [];
 
                 foreach ($validated['payments'] as $payment) {
@@ -167,13 +187,20 @@ class SaleController extends Controller
                     if ($payment['currency'] === SalePayment::CURRENCY_USD) {
                         $amountUsd = $amount;
                         $amountBs = round($amount * $rate, 2);
+                        $amountCop = $rateCop > 0 ? round($amount * $rateCop, 2) : 0.0;
+                    } elseif ($payment['currency'] === SalePayment::CURRENCY_COP) {
+                        $amountCop = $amount;
+                        $amountUsd = round($amount / $rateCop, 2);
+                        $amountBs = round($amountUsd * $rate, 2);
                     } else {
                         $amountBs = $amount;
                         $amountUsd = round($amount / $rate, 2);
+                        $amountCop = $rateCop > 0 ? round($amountUsd * $rateCop, 2) : 0.0;
                     }
 
                     $paidUsd = round($paidUsd + $amountUsd, 2);
                     $paidBs = round($paidBs + $amountBs, 2);
+                    $paidCop = round($paidCop + $amountCop, 2);
 
                     $preparedPayments[] = [
                         'method' => $payment['method'],
@@ -181,6 +208,7 @@ class SaleController extends Controller
                         'amount' => $amount,
                         'amount_usd' => $amountUsd,
                         'amount_bs' => $amountBs,
+                        'amount_cop' => $amountCop,
                         'reference' => $payment['reference'] ?? null,
                     ];
                 }
@@ -193,11 +221,14 @@ class SaleController extends Controller
 
                 $changeTotalUsd = max(0.0, round($paidUsd - $totalUsd, 2));
                 $changeTotalBs = round($changeTotalUsd * $rate, 2);
+                $changeTotalCop = $rateCop > 0 ? round($changeTotalUsd * $rateCop, 2) : 0.0;
 
-                [$changeUsd, $changeBs] = $this->resolveChangeDistribution(
+                [$changeUsd, $changeBs, $changeCop] = $this->resolveChangeDistribution(
                     $changeTotalUsd,
                     $changeTotalBs,
+                    $changeTotalCop,
                     $rate,
+                    $rateCop,
                     $validated
                 );
 
@@ -206,12 +237,16 @@ class SaleController extends Controller
                     'stand_id' => $stand->id,
                     'user_id' => $user->id,
                     'exchange_rate' => $rate,
+                    'exchange_rate_cop' => $rateCop > 0 ? $rateCop : null,
                     'total_usd' => $totalUsd,
                     'total_bs' => $totalBs,
+                    'total_cop' => $totalCop,
                     'paid_usd' => $paidUsd,
                     'paid_bs' => $paidBs,
+                    'paid_cop' => $paidCop,
                     'change_usd' => $changeUsd,
                     'change_bs' => $changeBs,
+                    'change_cop' => $changeCop,
                     'status' => Sale::STATUS_COMPLETED,
                     'sold_at' => $validated['sold_at'] ?? now(),
                 ]);
@@ -224,8 +259,10 @@ class SaleController extends Controller
                     'change_summary' => [
                         'total_change_usd' => number_format($changeTotalUsd, 2, '.', ''),
                         'total_change_bs' => number_format($changeTotalBs, 2, '.', ''),
+                        'total_change_cop' => number_format($changeTotalCop, 2, '.', ''),
                         'change_usd' => number_format($changeUsd, 2, '.', ''),
                         'change_bs' => number_format($changeBs, 2, '.', ''),
+                        'change_cop' => number_format($changeCop, 2, '.', ''),
                     ],
                 ];
             });
@@ -237,42 +274,52 @@ class SaleController extends Controller
     }
 
     /**
-     * Resolve how change is distributed between USD and Bs.
+     * Resolve how change is distributed between USD, Bs, and COP.
      *
      * @param  array<string, mixed>  $validated
-     * @return array{0: float, 1: float}
+     * @return array{0: float, 1: float, 2: float}
      */
     private function resolveChangeDistribution(
         float $changeTotalUsd,
         float $changeTotalBs,
+        float $changeTotalCop,
         float $rate,
+        float $rateCop,
         array $validated
     ): array {
         if ($changeTotalUsd <= 0.0) {
-            return [0.0, 0.0];
+            return [0.0, 0.0, 0.0];
         }
 
-        if (array_key_exists('change_usd', $validated)) {
-            $requestedChangeUsd = round((float) $validated['change_usd'], 2);
+        if (array_key_exists('change_usd', $validated) || array_key_exists('change_cop', $validated)) {
+            $requestedChangeUsd = round((float) ($validated['change_usd'] ?? 0), 2);
+            $requestedChangeCop = round((float) ($validated['change_cop'] ?? 0), 2);
+            $copInUsd = ($rateCop > 0 && $requestedChangeCop > 0) ? ($requestedChangeCop / $rateCop) : 0.0;
+            $usedUsd = round($requestedChangeUsd + $copInUsd, 2);
 
-            if ($requestedChangeUsd > $changeTotalUsd + 0.01) {
+            if ($usedUsd > $changeTotalUsd + 0.01) {
                 throw new InvalidArgumentException(
-                    sprintf('El vuelto en dólares ($%.2f) supera el vuelto total ($%.2f).', $requestedChangeUsd, $changeTotalUsd)
+                    sprintf('El vuelto solicitado ($%.2f eq.) supera el vuelto total ($%.2f).', $usedUsd, $changeTotalUsd)
                 );
             }
 
-            $changeUsd = min($requestedChangeUsd, $changeTotalUsd);
-            $remainingUsd = max(0.0, round($changeTotalUsd - $changeUsd, 2));
+            $remainingUsd = max(0.0, round($changeTotalUsd - $usedUsd, 2));
             $changeBs = round($remainingUsd * $rate, 2);
 
-            return [$changeUsd, $changeBs];
+            return [$requestedChangeUsd, $changeBs, $requestedChangeCop];
         }
 
-        if (($validated['change_currency'] ?? 'BS') === 'USD') {
-            return [$changeTotalUsd, 0.0];
+        $currency = $validated['change_currency'] ?? 'BS';
+
+        if ($currency === 'USD') {
+            return [$changeTotalUsd, 0.0, 0.0];
         }
 
-        return [0.0, $changeTotalBs];
+        if ($currency === 'COP') {
+            return [0.0, 0.0, $changeTotalCop];
+        }
+
+        return [0.0, $changeTotalBs, 0.0];
     }
 
     /**

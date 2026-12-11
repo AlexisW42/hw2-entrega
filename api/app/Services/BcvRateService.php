@@ -10,6 +10,7 @@ class BcvRateService
 {
     private const BCV_URL = 'https://www.bcv.org.ve/';
     private const DOLAR_API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial';
+    private const COP_API_URL = 'https://open.er-api.com/v6/latest/USD';
 
     /**
      * Get today's rate, automatically fetching from BCV/DolarAPI if not yet stored for today.
@@ -31,7 +32,7 @@ class BcvRateService
     }
 
     /**
-     * Fetch the official BCV USD rate from BCV website or DolarAPI fallback and store it.
+     * Fetch the official BCV USD rate (and COP/USD rate) and store them for today.
      */
     public function syncTodayRate(?int $userId = null): ?ExchangeRate
     {
@@ -41,10 +42,14 @@ class BcvRateService
             return null;
         }
 
+        $copRate = $this->fetchCopFromApi()
+            ?? ExchangeRate::whereNotNull('rate_cop')->orderByDesc('effective_date')->value('rate_cop');
+
         return ExchangeRate::updateOrCreate(
             ['effective_date' => now()->toDateString()],
             [
                 'rate' => round($rate, 4),
+                'rate_cop' => $copRate !== null ? round((float) $copRate, 4) : null,
                 'source' => 'bcv',
                 'user_id' => $userId,
             ]
@@ -93,6 +98,27 @@ class BcvRateService
 
             if (is_numeric($promedio) && (float) $promedio > 0) {
                 return (float) $promedio;
+            }
+        } catch (Throwable) {
+            return null;
+        }
+
+        return null;
+    }
+
+    private function fetchCopFromApi(): ?float
+    {
+        try {
+            $response = Http::timeout(5)->get(self::COP_API_URL);
+
+            if (! $response->successful()) {
+                return null;
+            }
+
+            $cop = $response->json('rates.COP');
+
+            if (is_numeric($cop) && (float) $cop > 0) {
+                return (float) $cop;
             }
         } catch (Throwable) {
             return null;
