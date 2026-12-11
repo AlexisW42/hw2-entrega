@@ -147,10 +147,10 @@ export function LoginPage() {
 
         <div className="relative flex items-center gap-2.5">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-paper text-ink">
-            <span className="font-display text-sm font-bold text-accent">IW</span>
+            <span className="font-display text-sm font-bold text-accent">S</span>
           </span>
           <div className="leading-tight">
-            <p className="font-display text-lg font-semibold">IW Feria</p>
+            <p className="font-display text-lg font-semibold">Shoppy</p>
             <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-paper/60">
               Punto de venta
             </p>
@@ -185,7 +185,7 @@ export function LoginPage() {
 
         <div className="relative flex items-center justify-between text-[11px] uppercase tracking-[0.18em] text-paper/45">
           <span>HelloWorld Cup 2</span>
-          <span>Edición Feria IW</span>
+          <span>Punto de venta Shoppy</span>
         </div>
       </aside>
 
@@ -193,10 +193,10 @@ export function LoginPage() {
         <div className="mx-auto w-full max-w-md">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-ink text-paper">
-              <span className="font-display text-sm font-bold text-accent">IW</span>
+              <span className="font-display text-sm font-bold text-accent">S</span>
             </span>
             <div className="leading-tight">
-              <p className="font-display text-lg font-semibold">IW Feria</p>
+              <p className="font-display text-lg font-semibold">Shoppy</p>
               <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-ink-muted">
                 HelloWorld Cup 2
               </p>

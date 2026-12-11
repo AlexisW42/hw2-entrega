@@ -16,6 +16,7 @@ import {
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
 import { useAuth } from "@/store/auth";
 import { LoginPage } from "@/pages/LoginPage";
+import { HomePage } from "@/pages/HomePage";
 import { PosPage } from "@/pages/emprendedor/PosPage";
 import { InventoryPage } from "@/pages/emprendedor/InventoryPage";
 import { EntrepreneurReportPage } from "@/pages/emprendedor/EntrepreneurReportPage";
@@ -82,7 +83,7 @@ function OrganizerLayout() {
 function RootRedirect() {
   const user = useAuth((state) => state.user);
   const token = useAuth((state) => state.token);
-  if (!user || !token) return <Navigate to='/login' replace />;
+  if (!user || !token) return <HomePage />;
   return (
     <Navigate to={user.role === "organizador" ? "/o" : "/e/pos"} replace />
   );
