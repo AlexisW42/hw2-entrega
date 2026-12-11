@@ -2,7 +2,7 @@ import { apiFetch } from './api'
 import { db } from './db'
 import { localDateKey } from './format'
 import { useAuth } from '@/store/auth'
-import type { ExchangeRate, Product, Sale, Stand } from '@/domain/types'
+import type { ExchangeRate, Product, Role, Sale, Stand, User } from '@/domain/types'
 
 interface ApiPaginated<T> {
   data: T[]
@@ -191,5 +191,69 @@ export async function hydrateFromServer(): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+interface ApiMeUser {
+  id: number
+  name: string
+  email: string
+  roles?: Array<{ id: number; name: string }>
+}
+
+/**
+ * Verifica el JWT actual contra /api/auth/me y actualiza el usuario y su rol en el store.
+ */
+export async function verifyAuthSession(): Promise<void> {
+  const { token } = useAuth.getState()
+  if (!token) return
+
+  try {
+    const me = await apiFetch<ApiMeUser>('/api/auth/me')
+    const roleName = (me.roles?.[0]?.name ?? 'emprendedor') as Role
+    let standId: string | undefined
+
+    if (roleName === 'emprendedor') {
+      const standsRes = await apiFetch<ApiPaginated<ApiStand>>(
+        `/api/stands?user_id=${me.id}&per_page=1`,
+        { skipAuth: true },
+      ).catch(() => null)
+      if (standsRes?.data?.[0]) {
+        standId = String(standsRes.data[0].id)
+      }
+    }
+
+    const initials = me.name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? '')
+      .join('')
+
+    const mappedUser: User = {
+      id: String(me.id),
+      name: me.name,
+      email: me.email,
+      role: roleName,
+      standId,
+      initials: initials || 'IW',
+    }
+
+    useAuth.getState().login(mappedUser, token)
+  } catch {
+    // Si la API devuelve 401, apiFetch ya limpia la sesión; si está offline, se mantiene el caché local.
+  }
+}
+
+/**
+ * Invalida el JWT actual en Laravel (/api/auth/logout).
+ */
+export async function logoutFromServer(): Promise<void> {
+  const { token } = useAuth.getState()
+  if (!token) return
+
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' })
+  } catch {
+    // Si está offline o el token ya expiró, se cierra sesión localmente igual.
   }
 }

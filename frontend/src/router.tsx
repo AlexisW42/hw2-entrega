@@ -21,9 +21,10 @@ function RequireRole({
   children: ReactNode
 }) {
   const user = useAuth((state) => state.user)
+  const token = useAuth((state) => state.token)
   const location = useLocation()
 
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user || !token) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user.role !== role) {
     return <Navigate to={user.role === 'organizador' ? '/o' : '/e/pos'} replace />
   }
@@ -63,7 +64,8 @@ function OrganizerLayout() {
 
 function RootRedirect() {
   const user = useAuth((state) => state.user)
-  if (!user) return <Navigate to="/login" replace />
+  const token = useAuth((state) => state.token)
+  if (!user || !token) return <Navigate to="/login" replace />
   return <Navigate to={user.role === 'organizador' ? '/o' : '/e/pos'} replace />
 }
 

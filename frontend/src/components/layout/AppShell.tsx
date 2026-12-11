@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { CloudOff, LogOut } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { useAuth } from '@/store/auth'
+import { logoutFromServer } from '@/lib/apiSync'
 import { useConnectivity } from '@/store/connectivity'
 import { Logo } from '@/components/ui/Logo'
 import { ConnectionStatus } from './ConnectionStatus'
@@ -38,7 +39,8 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
   const isOnline = useConnectivity((state) => state.isOnline)
   const pendingCount = useConnectivity((state) => state.pendingCount)
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await logoutFromServer()
     logout()
     navigate('/login')
   }

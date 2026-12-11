@@ -41,6 +41,8 @@ export function LoginPage() {
   const navigate = useNavigate()
   const login = useAuth((state) => state.login)
   const [mode, setMode] = useState<Mode>('emprendedor')
+  const [isRegister, setIsRegister] = useState(false)
+  const [name, setName] = useState('')
   const [email, setEmail] = useState('emprendedor@example.com')
   const [password, setPassword] = useState('password')
   const [loading, setLoading] = useState(false)
@@ -49,21 +51,42 @@ export function LoginPage() {
   const handleModeChange = (next: Mode) => {
     setMode(next)
     setError(null)
-    setEmail(next === 'organizador' ? 'organizador@example.com' : 'emprendedor@example.com')
-    setPassword('password')
+    if (!isRegister) {
+      setEmail(next === 'organizador' ? 'organizador@example.com' : 'emprendedor@example.com')
+      setPassword('password')
+    }
   }
 
-  const performLogin = async (targetEmail: string, targetPassword: string) => {
+  const toggleRegister = () => {
+    const next = !isRegister
+    setIsRegister(next)
+    setError(null)
+    if (next) {
+      setName('')
+      setEmail('')
+      setPassword('')
+    } else {
+      setEmail(mode === 'organizador' ? 'organizador@example.com' : 'emprendedor@example.com')
+      setPassword('password')
+    }
+  }
+
+  const performAuth = async () => {
     setLoading(true)
     setError(null)
     try {
-      const res = await apiFetch<LoginResponse>('/api/auth/login', {
+      const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login'
+      const body = isRegister
+        ? { name: name.trim(), email: email.trim(), password, role: mode }
+        : { email: email.trim(), password }
+
+      const res = await apiFetch<LoginResponse>(endpoint, {
         method: 'POST',
         skipAuth: true,
-        body: JSON.stringify({ email: targetEmail, password: targetPassword }),
+        body: JSON.stringify(body),
       })
 
-      const roleName = (res.user.roles?.[0]?.name ?? 'emprendedor') as Role
+      const roleName = (res.user.roles?.[0]?.name ?? mode) as Role
       let standId: string | undefined
 
       if (roleName === 'emprendedor') {
@@ -73,6 +96,15 @@ export function LoginPage() {
         ).catch(() => null)
         if (standsRes?.data?.[0]) {
           standId = String(standsRes.data[0].id)
+        } else if (isRegister) {
+          const createdStand = await apiFetch<ApiStand>('/api/stands', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${res.access_token}` },
+            body: JSON.stringify({ name: `Stand de ${res.user.name}` }),
+          }).catch(() => null)
+          if (createdStand) {
+            standId = String(createdStand.id)
+          }
         }
       }
 
@@ -103,7 +135,7 @@ export function LoginPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
-    void performLogin(email, password)
+    void performAuth()
   }
 
   return (
@@ -172,9 +204,13 @@ export function LoginPage() {
           </div>
 
           <div className="card card-pad animate-fade-in sm:p-6">
-            <h2 className="font-display text-2xl font-semibold">Entra a tu stand</h2>
+            <h2 className="font-display text-2xl font-semibold">
+              {isRegister ? 'Crear cuenta' : 'Entra a tu stand'}
+            </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Inicia sesión con tu cuenta JWT o selecciona un perfil rápido.
+              {isRegister
+                ? 'Regístrate con JWT seleccionando tu rol.'
+                : 'Inicia sesión con tu cuenta JWT o selecciona un perfil rápido.'}
             </p>
 
             <div className="mt-5">
@@ -191,6 +227,22 @@ export function LoginPage() {
             </div>
 
             <form onSubmit={onSubmit} className="mt-4 space-y-3">
+              {isRegister && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-ink-soft" htmlFor="login-name">
+                    Nombre
+                  </label>
+                  <input
+                    id="login-name"
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Tu nombre"
+                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                  />
+                </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-medium text-ink-soft" htmlFor="login-email">
                   Correo
@@ -212,6 +264,7 @@ export function LoginPage() {
                   id="login-password"
                   type="password"
                   required
+                  minLength={isRegister ? 8 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
@@ -231,9 +284,23 @@ export function LoginPage() {
                 disabled={loading}
                 icon={<ArrowRight className="h-4 w-4" />}
               >
-                {loading ? 'Conectando…' : `Entrar como ${mode}`}
+                {loading
+                  ? 'Conectando…'
+                  : isRegister
+                    ? `Registrarme como ${mode}`
+                    : `Entrar como ${mode}`}
               </Button>
             </form>
+
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={toggleRegister}
+                className="text-xs font-medium text-accent hover:underline"
+              >
+                {isRegister ? '¿Ya tienes cuenta? Inicia sesión' : '¿No tienes cuenta? Regístrate'}
+              </button>
+            </div>
 
             {mode === 'organizador' && (
               <ul className="mt-4 space-y-2 text-sm text-ink-soft">
