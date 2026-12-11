@@ -10,12 +10,14 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { db } from '@/lib/db'
+import { fetchStandReport, type ApiReportResponse, type ReportPeriod } from '@/lib/apiSync'
 import { getTodayRate } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
 import { summarizeSales } from '@/lib/reports'
 import { isToday, formatDateLong, formatTime, formatUsd, formatVes } from '@/lib/format'
 import { syncNow } from '@/lib/sync'
 import { useAuth } from '@/store/auth'
+import { useConnectivity } from '@/store/connectivity'
 import { useToast } from '@/store/toast'
 import { PAYMENT_METHOD_LABEL } from '@/domain/types'
 import { Button } from '@/components/ui/Button'
@@ -27,10 +29,9 @@ import { StatCard } from '@/components/ui/StatCard'
 import { SyncBadge } from '@/components/SyncBadge'
 import { cn } from '@/lib/cn'
 
-type Scope = 'today' | 'all'
-
 export function EntrepreneurReportPage() {
   const user = useAuth((state) => state.user)
+  const token = useAuth((state) => state.token)
   const standId = user?.standId ?? ''
 
   const stand = useLiveQuery(() => (standId ? db.stands.get(standId) : undefined), [standId])
@@ -46,7 +47,8 @@ export function EntrepreneurReportPage() {
     ) ?? []
 
   const [rate, setRate] = useState(DEFAULT_RATE_VES_PER_USD)
-  const [scope, setScope] = useState<Scope>('today')
+  const [period, setPeriod] = useState<ReportPeriod>('day')
+  const [apiReport, setApiReport] = useState<ApiReportResponse | null>(null)
   const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
@@ -55,11 +57,59 @@ export function EntrepreneurReportPage() {
       .catch(() => undefined)
   }, [])
 
-  const scoped = useMemo(
-    () => (scope === 'today' ? sales.filter((sale) => isToday(sale.createdAt)) : sales),
-    [sales, scope],
-  )
-  const summary = useMemo(() => summarizeSales(scoped), [scoped])
+  useEffect(() => {
+    if (!standId || !token || !useConnectivity.getState().isOnline) {
+      setApiReport(null)
+      return
+    }
+    let active = true
+    fetchStandReport(standId, period)
+      .then((res) => {
+        if (active) setApiReport(res)
+      })
+      .catch(() => {
+        if (active) setApiReport(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [standId, token, period])
+
+  const scoped = useMemo(() => {
+    if (period === 'day') return sales.filter((sale) => isToday(sale.createdAt))
+    const now = Date.now()
+    const days = period === 'week' ? 7 : 30
+    return sales.filter((sale) => sale.createdAt >= now - days * 86_400_000)
+  }, [sales, period])
+
+  const localSummary = useMemo(() => summarizeSales(scoped), [scoped])
+  const summary = useMemo(() => {
+    if (!apiReport) return localSummary
+    const methodMap = new Map(apiReport.by_payment_method.map((m) => [m.method, m]))
+    return {
+      ...localSummary,
+      count: apiReport.summary.sales_count,
+      unitsSold: apiReport.summary.units_sold,
+      totalUsd: Number(apiReport.summary.total_usd),
+      totalVes: Number(apiReport.summary.total_bs),
+      changeGivenUsd: Number(apiReport.summary.change_usd),
+      changeGivenVes: Number(apiReport.summary.change_bs),
+      byMethod: localSummary.byMethod.map((item) => {
+        const remote = methodMap.get(item.method)
+        return {
+          ...item,
+          count: remote ? remote.count : 0,
+          grossUsd: remote ? Number(remote.amount_usd) : 0,
+        }
+      }),
+      topProducts: apiReport.top_products.map((p) => ({
+        productId: String(p.product_id),
+        name: p.color_name ? `${p.product_name} (${p.color_name})` : p.product_name,
+        quantity: p.units_sold,
+        totalUsd: Number(p.total_usd),
+      })),
+    }
+  }, [apiReport, localSummary])
   const recent = useMemo(
     () => [...scoped].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8),
     [scoped],
@@ -92,17 +142,18 @@ export function EntrepreneurReportPage() {
     <div className="animate-fade-in">
       <PageHeader
         eyebrow={stand?.name ?? 'Mi stand'}
-        title="Reporte del día"
-        description={`${formatDateLong()} · Tasa aplicada ${formatVes(rate)} / $1`}
+        title={period === 'day' ? 'Reporte del día' : period === 'week' ? 'Reporte semanal' : 'Reporte mensual'}
+        description={`${apiReport ? `${apiReport.range.from} al ${apiReport.range.to}` : formatDateLong()} · Tasa aplicada ${formatVes(rate)} / $1`}
         actions={
           <>
-            <Segmented<Scope>
-              ariaLabel="Rango del reporte"
-              value={scope}
-              onChange={setScope}
+            <Segmented<ReportPeriod>
+              ariaLabel="Periodo del reporte"
+              value={period}
+              onChange={setPeriod}
               options={[
-                { value: 'today', label: 'Hoy' },
-                { value: 'all', label: 'Historial' },
+                { value: 'day', label: 'Día' },
+                { value: 'week', label: 'Semana' },
+                { value: 'month', label: 'Mes' },
               ]}
             />
             <Button

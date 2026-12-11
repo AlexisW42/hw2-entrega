@@ -6,13 +6,14 @@ import {
   ArrowLeftRight,
   BarChart3,
   CheckCircle2,
+  ExternalLink,
   RefreshCw,
   Store,
   TrendingUp,
   Users,
 } from 'lucide-react'
 import { db } from '@/lib/db'
-import { getTodayRate, setTodayRate } from '@/lib/rates'
+import { getTodayRate, setTodayRate, syncTodayRateFromBcv } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
 import { summarizeSales } from '@/lib/reports'
 import { formatDateLong, formatTime, formatUsd, formatVes, isToday } from '@/lib/format'
@@ -35,15 +36,19 @@ export function OrganizerOverviewPage() {
   const sales = useLiveQuery(() => db.sales.toArray(), []) ?? []
 
   const [rate, setRate] = useState(DEFAULT_RATE_VES_PER_USD)
+  const [rateCop, setRateCop] = useState(4200)
   const [rateMeta, setRateMeta] = useState<{ by: string; at: number } | null>(null)
   const [rateOpen, setRateOpen] = useState(false)
   const [rateInput, setRateInput] = useState('')
+  const [rateCopInput, setRateCopInput] = useState('')
+  const [syncingRate, setSyncingRate] = useState(false)
   const [syncing, setSyncing] = useState(false)
 
   const loadRate = () => {
     getTodayRate()
       .then((record) => {
         setRate(record.rateVesPerUsd)
+        if (record.rateCopPerUsd) setRateCop(record.rateCopPerUsd)
         setRateMeta({ by: record.updatedBy, at: record.updatedAt })
       })
       .catch(() => undefined)
@@ -91,15 +96,48 @@ export function OrganizerOverviewPage() {
 
   const saveRate = async () => {
     const value = Number(rateInput.replace(',', '.'))
+    const copValue = rateCopInput.trim() ? Number(rateCopInput.replace(',', '.')) : undefined
     if (!Number.isFinite(value) || value <= 0) {
-      useToast.getState().push({ tone: 'warning', title: 'Tasa inválida' })
+      useToast.getState().push({ tone: 'warning', title: 'Tasa Bs inválida' })
       return
     }
-    const record = await setTodayRate(round2(value), user?.name ?? 'Organizador')
+    if (copValue !== undefined && (!Number.isFinite(copValue) || copValue <= 0)) {
+      useToast.getState().push({ tone: 'warning', title: 'Tasa COP inválida' })
+      return
+    }
+    const record = await setTodayRate(round2(value), user?.name ?? 'Organizador', copValue)
     setRate(record.rateVesPerUsd)
+    if (record.rateCopPerUsd) setRateCop(record.rateCopPerUsd)
     setRateMeta({ by: record.updatedBy, at: record.updatedAt })
     setRateOpen(false)
     useToast.getState().push({ tone: 'success', title: 'Tasa actualizada', description: formatVes(record.rateVesPerUsd) })
+  }
+
+  const handleSyncBcvRate = async () => {
+    setSyncingRate(true)
+    try {
+      const record = await syncTodayRateFromBcv()
+      setRate(record.rateVesPerUsd)
+      setRateInput(String(record.rateVesPerUsd))
+      if (record.rateCopPerUsd) {
+        setRateCop(record.rateCopPerUsd)
+        setRateCopInput(String(record.rateCopPerUsd))
+      }
+      setRateMeta({ by: record.updatedBy, at: record.updatedAt })
+      useToast.getState().push({
+        tone: 'success',
+        title: 'Tasa BCV sincronizada',
+        description: `${formatVes(record.rateVesPerUsd)} · COP ${record.rateCopPerUsd ?? rateCop}`,
+      })
+    } catch (err) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'No se pudo consultar el BCV',
+        description: err instanceof Error ? err.message : undefined,
+      })
+    } finally {
+      setSyncingRate(false)
+    }
   }
 
   const resolveConflict = async (saleId: string) => {
@@ -116,6 +154,11 @@ export function OrganizerOverviewPage() {
         description={`${formatDateLong()} · Visión consolidada de la feria`}
         actions={
           <>
+            <Link to="/feria" target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" icon={<ExternalLink className="h-4 w-4" />}>
+                Catálogo público
+              </Button>
+            </Link>
             <Button
               variant="outline"
               icon={<ArrowLeftRight className="h-4 w-4" />}
@@ -314,6 +357,14 @@ export function OrganizerOverviewPage() {
         description="Se aplicará a las nuevas ventas y referencia de precios en bolívares."
         footer={
           <>
+            <Button
+              variant="outline"
+              className="mr-auto"
+              loading={syncingRate}
+              onClick={() => void handleSyncBcvRate()}
+            >
+              Detectar del BCV
+            </Button>
             <Button variant="ghost" onClick={() => setRateOpen(false)}>
               Cancelar
             </Button>
@@ -322,20 +373,37 @@ export function OrganizerOverviewPage() {
         }
       >
         <div className="space-y-3">
-          <Field label="Bolívares por dólar (Bs / $1)" htmlFor="rate-input">
-            <div className="relative">
-              <Input
-                id="rate-input"
-                inputMode="decimal"
-                value={rateInput}
-                onChange={(event) => setRateInput(event.target.value)}
-                className="pr-12"
-              />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-muted">
-                Bs
-              </span>
-            </div>
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Bolívares por dólar (Bs / $1)" htmlFor="rate-input">
+              <div className="relative">
+                <Input
+                  id="rate-input"
+                  inputMode="decimal"
+                  value={rateInput}
+                  onChange={(event) => setRateInput(event.target.value)}
+                  className="pr-10"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-muted">
+                  Bs
+                </span>
+              </div>
+            </Field>
+            <Field label="Pesos por dólar (COP / $1)" htmlFor="rate-cop-input">
+              <div className="relative">
+                <Input
+                  id="rate-cop-input"
+                  inputMode="decimal"
+                  value={rateCopInput}
+                  onChange={(event) => setRateCopInput(event.target.value)}
+                  placeholder={String(rateCop)}
+                  className="pr-12"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-muted">
+                  COP
+                </span>
+              </div>
+            </Field>
+          </div>
           <div className="rounded-xl border border-line bg-paper/60 px-3.5 py-3 text-sm">
             <p className="text-ink-muted">Referencia rápida</p>
             <p className="mt-1">

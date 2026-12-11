@@ -201,6 +201,73 @@ function mapApiSale(s: ApiSale): Sale {
   }
 }
 
+export type ReportPeriod = 'day' | 'week' | 'month'
+
+export interface ApiReportResponse {
+  period: ReportPeriod
+  range: { from: string; to: string }
+  summary: {
+    stands_with_sales?: number
+    sales_count: number
+    units_sold: number
+    total_usd: string
+    total_bs: string
+    total_cop: string
+    paid_usd: string
+    paid_bs: string
+    paid_cop: string
+    change_usd: string
+    change_bs: string
+    change_cop: string
+  }
+  by_stand?: Array<{
+    stand_id: number
+    stand_name: string | null
+    stand_slug: string | null
+    sales_count: number
+    units_sold: number
+    total_usd: string
+    total_bs: string
+    total_cop: string
+  }>
+  by_payment_method: Array<{
+    method: 'efectivo' | 'pago_movil' | 'divisas'
+    count: number
+    amount_usd: string
+    amount_bs: string
+    amount_cop: string
+  }>
+  top_products: Array<{
+    product_id: number
+    product_variant_id: number | null
+    product_name: string
+    color_name: string | null
+    units_sold: number
+    total_usd: string
+    total_bs: string
+    total_cop: string
+  }>
+}
+
+export async function fetchStandReport(
+  standId: string,
+  period: ReportPeriod,
+  date?: string,
+): Promise<ApiReportResponse> {
+  const qs = new URLSearchParams({ period })
+  if (date) qs.set('date', date)
+  return apiFetch<ApiReportResponse>(`/api/reports/stand/${standId}?${qs.toString()}`)
+}
+
+export async function fetchGeneralReport(
+  period: ReportPeriod,
+  date?: string,
+): Promise<ApiReportResponse> {
+  const qs = new URLSearchParams({ period })
+  if (date) qs.set('date', date)
+  return apiFetch<ApiReportResponse>(`/api/reports/general?${qs.toString()}`)
+}
+
 export async function fetchSalesFromServer(params?: {
   standId?: string
   date?: string
