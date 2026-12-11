@@ -155,8 +155,7 @@ export function PosPage() {
   const totalVes = round2(totalUsd * rate)
   const units = cartUnits(items)
 
-  const paymentCurrency: Currency =
-    method === 'pago_movil' ? 'VES' : method === 'divisas' ? 'USD' : currency
+  const paymentCurrency: Currency = method === 'pago_movil' ? 'VES' : currency
   const typedAmount = parseAmount(amount)
   const currentPayment: Payment | null =
     typedAmount > 0
@@ -184,16 +183,21 @@ export function PosPage() {
   const changeMethod = (next: PaymentMethod) => {
     setMethod(next)
     if (next === 'pago_movil') setCurrency('VES')
-    if (next === 'divisas') setCurrency('USD')
   }
 
+  const alreadyPaidUsd = round2(
+    payments.reduce((sum, payment) => sum + toUsd(payment.amount, payment.currency, rate, rateCop), 0),
+  )
+  const remainingUsd = Math.max(0, round2(totalUsd - alreadyPaidUsd))
+
   const fillExact = () => {
+    const targetUsd = remainingUsd > 0 ? remainingUsd : totalUsd
     const value =
       paymentCurrency === 'USD'
-        ? totalUsd
+        ? targetUsd
         : paymentCurrency === 'COP'
-          ? round2(totalUsd * rateCop)
-          : totalVes
+          ? round2(targetUsd * rateCop)
+          : round2(targetUsd * rate)
     setAmount(value > 0 ? value.toFixed(2) : '')
   }
 
@@ -614,10 +618,9 @@ export function PosPage() {
                     { value: 'efectivo', label: 'Efectivo', icon: <Banknote className="h-4 w-4" /> },
                     {
                       value: 'pago_movil',
-                      label: 'Móvil',
+                      label: 'Pago móvil',
                       icon: <Smartphone className="h-4 w-4" />,
                     },
-                    { value: 'divisas', label: 'Divisas', icon: <DollarSign className="h-4 w-4" /> },
                   ]}
                 />
               </div>
@@ -666,9 +669,18 @@ export function PosPage() {
                     className="mb-0.5 shrink-0"
                     onClick={fillExact}
                   >
-                    Exacto
+                    {payments.length > 0 && remainingUsd > 0 ? 'Restante' : 'Exacto'}
                   </Button>
                 </div>
+                {payments.length > 0 && remainingUsd > 0 && (
+                  <p className="mt-1.5 text-[11px] text-ink-muted">
+                    Falta por pagar:{' '}
+                    <span className="money font-semibold text-ink">
+                      {formatUsd(remainingUsd)} · {formatVes(round2(remainingUsd * rate))} · COP{' '}
+                      {round2(remainingUsd * rateCop).toLocaleString('es-CO')}
+                    </span>
+                  </p>
+                )}
 
                 {method === 'pago_movil' && (
                   <div className="mt-2 grid grid-cols-2 gap-2">
@@ -743,9 +755,18 @@ export function PosPage() {
                           <span className="font-semibold">
                             {PAYMENT_METHOD_LABEL[payment.method]}
                           </span>
-                          <span className="money ml-1.5 text-ink-muted">
-                            {formatUsd(toUsd(payment.amount, payment.currency, rate, rateCop))}
+                          <span className="money ml-1.5 text-ink">
+                            {payment.currency === 'USD'
+                              ? formatUsd(payment.amount)
+                              : payment.currency === 'COP'
+                                ? `COP ${payment.amount.toLocaleString('es-CO')}`
+                                : formatVes(payment.amount)}
                           </span>
+                          {payment.currency !== 'USD' && (
+                            <span className="money ml-1 text-ink-muted">
+                              ({formatUsd(toUsd(payment.amount, payment.currency, rate, rateCop))})
+                            </span>
+                          )}
                           {payment.reference && (
                             <span className="ml-1 text-ink-muted">· ref {payment.reference}</span>
                           )}
