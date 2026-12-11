@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
 import type { LucideIcon } from 'lucide-react'
-import { CloudOff, LogOut } from 'lucide-react'
+import { CloudOff, ExternalLink, LogOut } from 'lucide-react'
 import { cn } from '@/lib/cn'
+import { db } from '@/lib/db'
 import { useAuth } from '@/store/auth'
 import { logoutFromServer } from '@/lib/apiSync'
 import { useConnectivity } from '@/store/connectivity'
@@ -38,6 +40,12 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
   const navigate = useNavigate()
   const isOnline = useConnectivity((state) => state.isOnline)
   const pendingCount = useConnectivity((state) => state.pendingCount)
+  const stand = useLiveQuery(
+    () => (user?.standId ? db.stands.get(user.standId) : undefined),
+    [user?.standId],
+  )
+  const catalogPath =
+    user?.role === 'emprendedor' && stand?.qrCode ? `/stand/${stand.qrCode}` : '/feria'
 
   const handleLogout = async () => {
     await logoutFromServer()
@@ -80,6 +88,16 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link
+              to={catalogPath}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Abrir catálogo público"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-xs font-semibold text-ink transition hover:border-accent/40 hover:text-accent"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Catálogo público</span>
+            </Link>
             <ConnectionStatus />
 
             {user && (
