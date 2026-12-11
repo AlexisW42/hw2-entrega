@@ -17,6 +17,7 @@ export interface ApiStand {
   user_id: number
   name: string
   slug: string
+  category?: string | null
   description: string | null
   is_active: boolean
   user?: { id: number; name: string }
@@ -101,7 +102,7 @@ export function mapApiStand(s: ApiStand): Stand {
     id: String(s.id),
     name: s.name,
     ownerName: s.user?.name ?? 'Emprendedor',
-    category: 'Feria IW',
+    category: s.category || 'Feria IW',
     tagline: s.description ?? 'Stand participante de la Industrial Week.',
     emoji: STAND_EMOJIS[s.id % STAND_EMOJIS.length],
     accent: STAND_ACCENTS[s.id % STAND_ACCENTS.length],
@@ -236,6 +237,19 @@ export interface ApiReportResponse {
     amount_usd: string
     amount_bs: string
     amount_cop: string
+  }>
+  by_currency?: Array<{
+    currency: 'USD' | 'BS' | 'COP'
+    count: number
+    amount: string
+    amount_usd: string
+  }>
+  daily_breakdown?: Array<{
+    date: string
+    sales_count: number
+    total_usd: string
+    total_bs: string
+    total_cop: string
   }>
   top_products: Array<{
     product_id: number

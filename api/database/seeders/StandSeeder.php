@@ -26,6 +26,7 @@ class StandSeeder extends Seeder
             [
                 'user_id' => $emprendedor->id,
                 'name' => 'Stand Demo IW',
+                'category' => 'Cafetería & Snacks',
                 'description' => 'Stand inicial de demostración para la Feria de la Industrial Week.',
                 'is_active' => true,
             ]

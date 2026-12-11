@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'name', 'slug', 'description', 'is_active'])]
+#[Fillable(['user_id', 'name', 'slug', 'category', 'description', 'is_active'])]
 class Stand extends Model
 {
     /**

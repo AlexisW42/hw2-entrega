@@ -47,6 +47,7 @@ class StandController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'slug' => ['sometimes', 'string', 'max:255', 'alpha_dash', 'unique:stands,slug'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string'],
             'is_active' => ['sometimes', 'boolean'],
             'user_id' => ['sometimes', 'integer', 'exists:users,id'],
@@ -62,6 +63,7 @@ class StandController extends Controller
             'user_id' => $ownerId,
             'name' => $validated['name'],
             'slug' => $slug,
+            'category' => $validated['category'] ?? 'Feria IW',
             'description' => $validated['description'] ?? null,
             'is_active' => $validated['is_active'] ?? true,
         ]);
@@ -138,6 +140,7 @@ class StandController extends Controller
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'slug' => ['sometimes', 'string', 'max:255', 'alpha_dash', Rule::unique('stands', 'slug')->ignore($stand->id)],
+            'category' => ['sometimes', 'nullable', 'string', 'max:100'],
             'description' => ['nullable', 'string'],
             'is_active' => ['sometimes', 'boolean'],
         ]);

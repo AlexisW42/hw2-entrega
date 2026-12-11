@@ -199,7 +199,11 @@ export function EntrepreneurReportPage() {
         <StatCard
           label="Ventas netas"
           value={formatUsd(summary.totalUsd)}
-          hint={formatVes(summary.totalVes)}
+          hint={
+            apiReport
+              ? `${formatVes(summary.totalVes)} · COP ${Number(apiReport.summary.total_cop).toLocaleString('es-CO')}`
+              : formatVes(summary.totalVes)
+          }
           icon={<TrendingUp className="h-4 w-4" />}
           tone="accent"
         />
@@ -213,7 +217,11 @@ export function EntrepreneurReportPage() {
         <StatCard
           label="Vuelto entregado"
           value={formatUsd(summary.changeGivenUsd)}
-          hint={formatVes(summary.changeGivenVes)}
+          hint={
+            apiReport
+              ? `${formatVes(summary.changeGivenVes)} · COP ${Number(apiReport.summary.change_cop).toLocaleString('es-CO')}`
+              : formatVes(summary.changeGivenVes)
+          }
           icon={<Boxes className="h-4 w-4" />}
           tone="warning"
         />
@@ -225,6 +233,23 @@ export function EntrepreneurReportPage() {
           tone="success"
         />
       </div>
+
+      {period !== 'day' && apiReport?.daily_breakdown && apiReport.daily_breakdown.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader title="Desglose por día" subtitle="Ventas agrupadas por fecha" />
+          <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {apiReport.daily_breakdown.map((day) => (
+              <div key={day.date} className="rounded-xl border border-line bg-paper/50 p-3 text-xs">
+                <p className="font-semibold text-ink">{day.date}</p>
+                <p className="money mt-1 text-sm font-semibold">{formatUsd(Number(day.total_usd))}</p>
+                <p className="text-ink-muted">
+                  {day.sales_count} ventas · {formatVes(Number(day.total_bs))}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
@@ -277,6 +302,23 @@ export function EntrepreneurReportPage() {
           </div>
         </Card>
       </div>
+
+      {period !== 'day' && apiReport?.daily_breakdown && apiReport.daily_breakdown.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader title="Desglose por día" subtitle="Ventas agrupadas por fecha" />
+          <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {apiReport.daily_breakdown.map((day) => (
+              <div key={day.date} className="rounded-xl border border-line bg-paper/50 p-3 text-xs">
+                <p className="font-semibold text-ink">{day.date}</p>
+                <p className="money mt-1 text-sm font-semibold">{formatUsd(Number(day.total_usd))}</p>
+                <p className="text-ink-muted">
+                  {day.sales_count} ventas · {formatVes(Number(day.total_bs))}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

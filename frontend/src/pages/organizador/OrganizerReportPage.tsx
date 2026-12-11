@@ -202,7 +202,11 @@ export function OrganizerReportPage() {
         <StatCard
           label="Ventas netas feria"
           value={formatUsd(total.totalUsd)}
-          hint={formatVes(total.totalVes)}
+          hint={
+            apiReport
+              ? `${formatVes(total.totalVes)} · COP ${Number(apiReport.summary.total_cop).toLocaleString('es-CO')}`
+              : formatVes(total.totalVes)
+          }
           icon={<TrendingUp className="h-4 w-4" />}
           tone="accent"
         />
@@ -223,11 +227,32 @@ export function OrganizerReportPage() {
         <StatCard
           label="Vuelto entregado"
           value={formatUsd(total.changeGivenUsd)}
-          hint={formatVes(total.changeGivenVes)}
+          hint={
+            apiReport
+              ? `${formatVes(total.changeGivenVes)} · COP ${Number(apiReport.summary.change_cop).toLocaleString('es-CO')}`
+              : formatVes(total.changeGivenVes)
+          }
           icon={<Boxes className="h-4 w-4" />}
           tone="warning"
         />
       </div>
+
+      {period !== 'day' && apiReport?.daily_breakdown && apiReport.daily_breakdown.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader title="Desglose por día" subtitle="Ventas consolidadas por fecha" />
+          <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {apiReport.daily_breakdown.map((day) => (
+              <div key={day.date} className="rounded-xl border border-line bg-paper/50 p-3 text-xs">
+                <p className="font-semibold text-ink">{day.date}</p>
+                <p className="money mt-1 text-sm font-semibold">{formatUsd(Number(day.total_usd))}</p>
+                <p className="text-ink-muted">
+                  {day.sales_count} ventas · {formatVes(Number(day.total_bs))}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <Card className="mt-4">
         <CardHeader

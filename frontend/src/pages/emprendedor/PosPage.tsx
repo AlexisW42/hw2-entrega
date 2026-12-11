@@ -177,7 +177,9 @@ export function PosPage() {
   const breakdown = buildChangeBreakdown(change.changeUsd, rate, changeMode, rateCop)
 
   const quantityInCart = (productId: string) =>
-    items.find((item) => item.productId === productId)?.quantity ?? 0
+    items
+      .filter((item) => item.productId === productId)
+      .reduce((sum, item) => sum + item.quantity, 0)
 
   const changeMethod = (next: PaymentMethod) => {
     setMethod(next)
@@ -245,6 +247,8 @@ export function PosPage() {
 
       const lines: SaleLine[] = items.map((item) => ({
         productId: item.productId,
+        productVariantId: item.productVariantId,
+        colorName: item.colorName,
         name: item.name,
         quantity: item.quantity,
         unitPriceUsd: item.priceUsd,
@@ -393,23 +397,52 @@ export function PosPage() {
                 const soldOut = product.stock <= 0
                 const low = !soldOut && product.stock <= product.lowStockThreshold
                 const inCart = quantityInCart(product.id)
+                const activeVariants = product.variants?.filter((v) => v.isActive !== false) ?? []
+                const thumb = product.imageUrl ?? product.images?.[0]?.url
                 return (
-                  <button
+                  <div
                     key={product.id}
-                    type="button"
-                    disabled={soldOut}
-                    onClick={() => addToCart(product)}
+                    role="button"
+                    tabIndex={soldOut ? -1 : 0}
+                    onClick={() => {
+                      if (soldOut) return
+                      if (activeVariants.length > 0) {
+                        const firstAvailable = activeVariants.find((v) => v.stock > 0)
+                        if (firstAvailable) addToCart(product, firstAvailable)
+                      } else {
+                        addToCart(product)
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && !soldOut) {
+                        e.preventDefault()
+                        if (activeVariants.length > 0) {
+                          const firstAvailable = activeVariants.find((v) => v.stock > 0)
+                          if (firstAvailable) addToCart(product, firstAvailable)
+                        } else {
+                          addToCart(product)
+                        }
+                      }
+                    }}
                     className={cn(
                       'card group relative flex flex-col items-start gap-1 p-3.5 text-left transition',
                       soldOut
                         ? 'cursor-not-allowed opacity-55'
-                        : 'hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lift active:translate-y-0',
+                        : 'cursor-pointer hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lift active:translate-y-0',
                     )}
                   >
                     <div className="flex w-full items-start justify-between">
-                      <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-xl">
-                        {product.emoji}
-                      </span>
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={product.name}
+                          className="h-11 w-11 rounded-xl border border-line object-cover"
+                        />
+                      ) : (
+                        <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-xl">
+                          {product.emoji}
+                        </span>
+                      )}
                       {inCart > 0 && (
                         <span className="grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-white">
                           {inCart}
@@ -423,9 +456,34 @@ export function PosPage() {
                       </p>
                       <p className="money mt-1 text-base font-semibold">{formatUsd(product.priceUsd)}</p>
                       <p className="money text-[11px] text-ink-muted">
-                        {formatVes(round2(product.priceUsd * rate))}
+                        {formatVes(round2(product.priceUsd * rate))} · COP{' '}
+                        {round2(product.priceUsd * rateCop).toLocaleString('es-CO')}
                       </p>
                     </div>
+
+                    {activeVariants.length > 0 && (
+                      <div
+                        className="mt-1.5 flex w-full flex-wrap gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {activeVariants.map((variant) => (
+                          <button
+                            key={variant.id ?? variant.colorName}
+                            type="button"
+                            disabled={variant.stock <= 0}
+                            onClick={() => addToCart(product, variant)}
+                            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-ink transition hover:border-accent disabled:opacity-40"
+                            title={`${variant.colorName}: ${variant.stock} disponibles`}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-line"
+                              style={{ backgroundColor: variant.colorHex || '#111827' }}
+                            />
+                            {variant.colorName} ({variant.stock})
+                          </button>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="mt-2 flex w-full items-center justify-between">
                       {soldOut ? (
@@ -441,7 +499,7 @@ export function PosPage() {
                         </span>
                       )}
                     </div>
-                  </button>
+                  </div>
                 )
               })}
             </div>
@@ -485,7 +543,7 @@ export function PosPage() {
             ) : (
               <ul className="max-h-64 divide-y divide-line overflow-y-auto">
                 {items.map((item) => (
-                  <li key={item.productId} className="flex items-center gap-2 px-4 py-2.5">
+                  <li key={item.key} className="flex items-center gap-2 px-4 py-2.5">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-paper text-lg">
                       {item.emoji}
                     </span>
@@ -498,7 +556,7 @@ export function PosPage() {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setQuantity(item.productId, item.quantity - 1)}
+                        onClick={() => setQuantity(item.key, item.quantity - 1)}
                         className="grid h-7 w-7 place-items-center rounded-md border border-line text-ink-soft transition hover:bg-paper"
                         aria-label={`Quitar uno de ${item.name}`}
                       >
@@ -509,7 +567,7 @@ export function PosPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setQuantity(item.productId, item.quantity + 1)}
+                        onClick={() => setQuantity(item.key, item.quantity + 1)}
                         disabled={item.quantity >= item.stock}
                         className="grid h-7 w-7 place-items-center rounded-md border border-line text-ink-soft transition hover:bg-paper disabled:opacity-40"
                         aria-label={`Agregar uno de ${item.name}`}
@@ -519,7 +577,7 @@ export function PosPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => removeItem(item.productId)}
+                      onClick={() => removeItem(item.key)}
                       className="grid h-7 w-7 place-items-center rounded-md text-ink-muted transition hover:bg-danger-soft hover:text-danger"
                       aria-label={`Eliminar ${item.name}`}
                     >

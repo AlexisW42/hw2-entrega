@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, Clock, Info } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Info, Package, Store } from 'lucide-react'
 import { apiFetch } from '@/lib/api'
 import { mapApiProduct, mapApiStand, type ApiProduct, type ApiStand } from '@/lib/apiSync'
 import { db } from '@/lib/db'
@@ -24,6 +24,10 @@ interface CatalogApiResponse {
   } | null
   products: {
     data: ApiProduct[]
+    current_page?: number
+    last_page?: number
+    per_page?: number
+    total?: number
   }
 }
 
@@ -32,6 +36,10 @@ export function StandCatalogPage() {
   const [rate, setRate] = useState<number>(DEFAULT_RATE_VES_PER_USD)
   const [rateCop, setRateCop] = useState<number>(4200)
   const [selectedCategory, setSelectedCategory] = useState<string>('Todas')
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(12)
+  const [pagination, setPagination] = useState({ currentPage: 1, lastPage: 1, total: 0 })
+  const [activeImageIdx, setActiveImageIdx] = useState<Record<string, number>>({})
 
   const stand = useLiveQuery(async () => {
     if (!qrCode) return null
@@ -55,9 +63,10 @@ export function StandCatalogPage() {
 
   useEffect(() => {
     if (!qrCode || !useConnectivity.getState().isOnline) return
-    apiFetch<CatalogApiResponse>(`/api/stands/${encodeURIComponent(qrCode)}/catalog?per_page=100`, {
-      skipAuth: true,
-    })
+    apiFetch<CatalogApiResponse>(
+      `/api/stands/${encodeURIComponent(qrCode)}/catalog?per_page=${perPage}&page=${page}`,
+      { skipAuth: true },
+    )
       .then(async (res) => {
         const mappedStand = mapApiStand(res.stand)
         const mappedProducts = res.products.data.map(mapApiProduct)
@@ -65,6 +74,11 @@ export function StandCatalogPage() {
           setRate(Number(res.exchange_rate.rate_bs))
           if (res.exchange_rate.rate_cop) setRateCop(Number(res.exchange_rate.rate_cop))
         }
+        setPagination({
+          currentPage: res.products.current_page ?? page,
+          lastPage: res.products.last_page ?? 1,
+          total: res.products.total ?? mappedProducts.length,
+        })
         await db.transaction('rw', db.stands, db.products, async () => {
           await db.stands.put(mappedStand)
           if (mappedProducts.length > 0) {
@@ -73,7 +87,7 @@ export function StandCatalogPage() {
         })
       })
       .catch(() => undefined)
-  }, [qrCode])
+  }, [qrCode, page, perPage])
 
   const categories = useMemo(() => {
     const set = new Set<string>()
@@ -142,10 +156,10 @@ export function StandCatalogPage() {
           <div className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
             <div className="flex items-center gap-4">
               <span
-                className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-surface text-3xl shadow-soft"
+                className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-surface text-accent shadow-soft"
                 aria-hidden="true"
               >
-                {stand.emoji}
+                <Store className="h-7 w-7" />
               </span>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
@@ -173,7 +187,24 @@ export function StandCatalogPage() {
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-xl font-semibold">Productos</h2>
-          <span className="text-xs text-ink-muted">Atendido por {stand.ownerName}</span>
+          <div className="flex items-center gap-3">
+            <label className="flex items-center gap-1.5 text-xs text-ink-muted">
+              Mostrar
+              <select
+                value={perPage}
+                onChange={(e) => {
+                  setPerPage(Number(e.target.value))
+                  setPage(1)
+                }}
+                className="rounded-lg border border-line bg-surface px-2 py-1 text-xs font-medium text-ink"
+              >
+                <option value={6}>6</option>
+                <option value={12}>12</option>
+                <option value={24}>24</option>
+              </select>
+            </label>
+            <span className="text-xs text-ink-muted">Atendido por {stand.ownerName}</span>
+          </div>
         </div>
 
         {categories.length > 1 && (
@@ -209,7 +240,14 @@ export function StandCatalogPage() {
               const low = !soldOut && product.stock <= product.lowStockThreshold
               const priceVes = round2(product.priceUsd * rate)
               const priceCop = round2(product.priceUsd * rateCop)
-              const thumb = product.imageUrl ?? product.images?.[0]?.url
+              const gallery =
+                product.images && product.images.length > 0
+                  ? product.images.map((img) => img.url)
+                  : product.imageUrl
+                    ? [product.imageUrl]
+                    : []
+              const imgIdx = activeImageIdx[product.id] ?? 0
+              const thumb = gallery[imgIdx] ?? gallery[0]
               return (
                 <article
                   key={product.id}
@@ -218,7 +256,19 @@ export function StandCatalogPage() {
                 >
                   {thumb ? (
                     <div className="relative -mx-4 -mt-4 mb-3 h-40 overflow-hidden border-b border-line bg-paper">
-                      <img src={thumb} alt={product.name} className="h-full w-full object-cover" />
+                      <img
+                        src={thumb}
+                        alt={product.name}
+                        className="h-full w-full cursor-pointer object-cover"
+                        onClick={() => {
+                          if (gallery.length > 1) {
+                            setActiveImageIdx((prev) => ({
+                              ...prev,
+                              [product.id]: (imgIdx + 1) % gallery.length,
+                            }))
+                          }
+                        }}
+                      />
                       <div className="absolute right-2.5 top-2.5">
                         {soldOut ? (
                           <Badge tone="danger">Agotado</Badge>
@@ -230,11 +280,28 @@ export function StandCatalogPage() {
                           </Badge>
                         )}
                       </div>
+                      {gallery.length > 1 && (
+                        <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-ink/60 px-2 py-1">
+                          {gallery.map((_, dotIdx) => (
+                            <button
+                              key={dotIdx}
+                              type="button"
+                              onClick={() =>
+                                setActiveImageIdx((prev) => ({ ...prev, [product.id]: dotIdx }))
+                              }
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                dotIdx === imgIdx ? 'bg-white' : 'bg-white/40'
+                              }`}
+                              aria-label={`Foto ${dotIdx + 1}`}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="flex items-start justify-between gap-2">
-                      <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-xl">
-                        {product.emoji}
+                      <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper text-ink-muted">
+                        <Package className="h-5 w-5" />
                       </span>
                       {soldOut ? (
                         <Badge tone="danger">Agotado</Badge>
@@ -286,6 +353,32 @@ export function StandCatalogPage() {
                 </article>
               )
             })}
+          </div>
+        )}
+
+        {pagination.lastPage > 1 && (
+          <div className="mt-5 flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-2.5 text-xs">
+            <span className="text-ink-muted">
+              Página {pagination.currentPage} de {pagination.lastPage} ({pagination.total} productos)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={pagination.currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 font-medium text-ink disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Anterior
+              </button>
+              <button
+                type="button"
+                disabled={pagination.currentPage >= pagination.lastPage}
+                onClick={() => setPage((p) => p + 1)}
+                className="inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1 font-medium text-ink disabled:opacity-40"
+              >
+                Siguiente <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
 

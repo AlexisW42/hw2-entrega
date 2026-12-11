@@ -16,13 +16,19 @@ import type { Stand } from '@/domain/types'
 export function StandQrButton({ stand }: { stand: Stand }) {
   const [open, setOpen] = useState(false)
   const [dataUrl, setDataUrl] = useState<string>('')
+  const [nameInput, setNameInput] = useState(stand.name)
+  const [categoryInput, setCategoryInput] = useState(stand.category)
+  const [descInput, setDescInput] = useState(stand.tagline)
   const [slugInput, setSlugInput] = useState(stand.qrCode)
-  const [savingSlug, setSavingSlug] = useState(false)
+  const [saving, setSaving] = useState(false)
   const url = `${typeof window !== 'undefined' ? window.location.origin : ''}/stand/${stand.qrCode}`
 
   useEffect(() => {
+    setNameInput(stand.name)
+    setCategoryInput(stand.category)
+    setDescInput(stand.tagline)
     setSlugInput(stand.qrCode)
-  }, [stand.qrCode, open])
+  }, [stand.name, stand.category, stand.tagline, stand.qrCode, open])
 
   useEffect(() => {
     if (!open) return
@@ -41,48 +47,58 @@ export function StandQrButton({ stand }: { stand: Stand }) {
     }
   }, [open, url])
 
-  const saveSlug = async () => {
-    const normalized = slugInput
+  const saveStandSettings = async () => {
+    const normalizedSlug = slugInput
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '')
 
-    if (!normalized) {
+    if (!nameInput.trim() || !normalizedSlug) {
       useToast.getState().push({
         tone: 'warning',
-        title: 'Enlace inválido',
-        description: 'Usa solo letras, números, guiones o guiones bajos.',
+        title: 'Datos incompletos',
+        description: 'El nombre y el enlace del stand son obligatorios.',
       })
       return
     }
 
-    setSavingSlug(true)
+    setSaving(true)
     const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
     try {
       if (canSyncApi) {
         const updated = await apiFetch<ApiStand>(`/api/stands/${stand.id}`, {
           method: 'PUT',
-          body: JSON.stringify({ slug: normalized }),
+          body: JSON.stringify({
+            name: nameInput.trim(),
+            category: categoryInput.trim() || 'Feria IW',
+            description: descInput.trim() || null,
+            slug: normalizedSlug,
+          }),
         })
         await db.stands.put(mapApiStand(updated))
       } else {
-        await db.stands.update(stand.id, { qrCode: normalized })
+        await db.stands.update(stand.id, {
+          name: nameInput.trim(),
+          category: categoryInput.trim() || 'Feria IW',
+          tagline: descInput.trim(),
+          qrCode: normalizedSlug,
+        })
       }
-      setSlugInput(normalized)
+      setSlugInput(normalizedSlug)
       useToast.getState().push({
         tone: 'success',
-        title: 'Enlace actualizado',
-        description: `/stand/${normalized}`,
+        title: 'Stand actualizado',
+        description: `/stand/${normalizedSlug}`,
       })
     } catch (err) {
       useToast.getState().push({
         tone: 'warning',
-        title: 'No se pudo guardar el enlace',
+        title: 'No se pudo guardar el stand',
         description: err instanceof ApiError ? err.message : 'Intenta nuevamente.',
       })
     } finally {
-      setSavingSlug(false)
+      setSaving(false)
     }
   }
 
@@ -102,8 +118,8 @@ export function StandQrButton({ stand }: { stand: Stand }) {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Catálogo público por QR"
-        description="El comprador escanea este código para ver disponibilidad y precios."
+        title="Catálogo público y configuración"
+        description="Personaliza tu stand y comparte el código QR con tus compradores."
         footer={
           <>
             <Link to={`/stand/${stand.qrCode}`} target="_blank" rel="noopener noreferrer" className="mr-auto">
@@ -127,22 +143,42 @@ export function StandQrButton({ stand }: { stand: Stand }) {
         <div className="flex flex-col items-center gap-4">
           <div className="rounded-2xl border border-line bg-white p-4 shadow-soft">
             {dataUrl ? (
-              <img src={dataUrl} alt={`QR de ${stand.name}`} className="h-56 w-56" />
+              <img src={dataUrl} alt={`QR de ${stand.name}`} className="h-48 w-48" />
             ) : (
-              <div className="grid h-56 w-56 place-items-center text-ink-muted">
+              <div className="grid h-48 w-48 place-items-center text-ink-muted">
                 <QrIcon className="h-10 w-10" />
               </div>
             )}
-          </div>
-          <div className="text-center">
-            <p className="font-display text-base font-semibold">{stand.name}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">Código: {stand.qrCode}</p>
           </div>
           <code className="w-full truncate rounded-lg bg-paper px-3 py-2 text-center text-xs text-ink-soft">
             {url}
           </code>
 
-          <div className="w-full border-t border-line pt-3">
+          <div className="w-full space-y-2.5 border-t border-line pt-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label="Nombre del stand" htmlFor="stand-name-input">
+                <Input
+                  id="stand-name-input"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                />
+              </Field>
+              <Field label="Categoría del stand" htmlFor="stand-category-input">
+                <Input
+                  id="stand-category-input"
+                  value={categoryInput}
+                  onChange={(e) => setCategoryInput(e.target.value)}
+                  placeholder="Ej. Cafetería"
+                />
+              </Field>
+            </div>
+            <Field label="Descripción" htmlFor="stand-desc-input">
+              <Input
+                id="stand-desc-input"
+                value={descInput}
+                onChange={(e) => setDescInput(e.target.value)}
+              />
+            </Field>
             <div className="flex items-end gap-2">
               <Field label="Nombre del enlace (/stand/...)" className="flex-1" htmlFor="stand-slug-input">
                 <Input
@@ -154,13 +190,12 @@ export function StandQrButton({ stand }: { stand: Stand }) {
               </Field>
               <Button
                 type="button"
-                variant="outline"
+                variant="dark"
                 size="md"
                 className="mb-0.5 shrink-0"
-                loading={savingSlug}
-                disabled={slugInput.trim() === '' || slugInput.trim() === stand.qrCode}
+                loading={saving}
                 icon={<Save className="h-4 w-4" />}
-                onClick={() => void saveSlug()}
+                onClick={() => void saveStandSettings()}
               >
                 Guardar
               </Button>

@@ -1,13 +1,22 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, MapPin, Sparkles } from 'lucide-react'
+import { hydrateFromServer } from '@/lib/apiSync'
 import { db } from '@/lib/db'
 import { formatDateLong, formatMoney } from '@/lib/format'
+import { useConnectivity } from '@/store/connectivity'
 import { PublicHeader } from '@/components/layout/PublicHeader'
 
 export function FairStandsPage() {
   const stands = useLiveQuery(() => db.stands.toArray(), []) ?? []
   const products = useLiveQuery(() => db.products.toArray(), []) ?? []
+
+  useEffect(() => {
+    if (useConnectivity.getState().isOnline) {
+      void hydrateFromServer()
+    }
+  }, [])
 
   return (
     <div className="min-h-dvh">
