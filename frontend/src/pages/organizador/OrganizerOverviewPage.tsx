@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   CheckCircle2,
+  ExternalLink,
   RefreshCw,
   Store,
   TrendingUp,
@@ -153,6 +154,11 @@ export function OrganizerOverviewPage() {
         description={`${formatDateLong()} · Visión consolidada de la feria`}
         actions={
           <>
+            <Link to="/feria" target="_blank" rel="noopener noreferrer">
+              <Button variant="outline" icon={<ExternalLink className="h-4 w-4" />}>
+                Catálogo público
+              </Button>
+            </Link>
             <Button
               variant="outline"
               icon={<ArrowLeftRight className="h-4 w-4" />}
