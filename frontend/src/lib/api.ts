@@ -20,9 +20,10 @@ export async function apiFetch<T>(
   const { skipAuth, headers, ...rest } = options
   const token = skipAuth ? null : useAuth.getState().token
 
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData
   const mergedHeaders: Record<string, string> = {
     Accept: 'application/json',
-    ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(rest.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(headers as Record<string, string> | undefined),
   }

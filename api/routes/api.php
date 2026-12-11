@@ -138,6 +138,10 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // Eliminar producto -> DELETE /api/products/{id}
     Route::apiResource('products', ProductController::class)->only(['store', 'update', 'destroy']);
 
+    // Subir una o varias imágenes de producto (multipart/form-data: images[]).
+    // POST /api/uploads/images -> Devuelve { "urls": ["/storage/products/..."] }
+    Route::post('/uploads/images', [ProductController::class, 'uploadImages']);
+
     // Ajustar stock de un producto (o de una variación específica con "product_variant_id").
     // POST /api/products/{id}/stock
     // Body JSON: { "type": "in" | "out" | "adjustment", "quantity": 10, "product_variant_id": 2 (opcional), "reason": "Reposición" }

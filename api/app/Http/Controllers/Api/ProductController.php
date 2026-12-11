@@ -13,6 +13,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
@@ -367,6 +368,25 @@ class ProductController extends Controller
         $product->setAttribute('price_cop', ($rate && $rate->rate_cop) ? number_format(round($priceUsd * (float) $rate->rate_cop, 2), 2, '.', '') : null);
 
         return $product;
+    }
+
+    /**
+     * Upload one or more product images to public storage.
+     */
+    public function uploadImages(Request $request): JsonResponse
+    {
+        $request->validate([
+            'images' => ['required', 'array', 'min:1'],
+            'images.*' => ['required', 'image', 'max:5120'],
+        ]);
+
+        $urls = [];
+        foreach ($request->file('images', []) as $file) {
+            $path = $file->store('products', 'public');
+            $urls[] = '/storage/' . $path;
+        }
+
+        return response()->json(['urls' => $urls], 201);
     }
 
     private function canManageStand(User $user, Stand $stand): bool

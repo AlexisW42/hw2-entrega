@@ -29,9 +29,28 @@ export interface Stand {
   status: StandStatus
 }
 
+export interface ProductImageItem {
+  id?: number
+  url: string
+  alt?: string
+  isPrimary?: boolean
+}
+
+export interface ProductVariantItem {
+  id?: number
+  colorName: string
+  colorHex?: string
+  sku?: string
+  priceUsd?: number
+  stock: number
+  isActive?: boolean
+}
+
 export interface Product {
   id: string
   standId: string
+  categoryId?: number
+  sku?: string
   name: string
   description: string
   priceUsd: number
@@ -40,6 +59,9 @@ export interface Product {
   active: boolean
   category: string
   emoji: string
+  imageUrl?: string
+  images?: ProductImageItem[]
+  variants?: ProductVariantItem[]
 }
 
 export interface ExchangeRate {

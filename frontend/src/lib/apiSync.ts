@@ -22,6 +22,13 @@ export interface ApiStand {
   user?: { id: number; name: string }
 }
 
+export interface ApiCategory {
+  id: number
+  name: string
+  slug: string
+  description?: string | null
+}
+
 export interface ApiProduct {
   id: number
   stand_id: number
@@ -34,6 +41,16 @@ export interface ApiProduct {
   is_active: boolean
   image_url: string | null
   category?: { id: number; name: string; slug: string } | null
+  images?: Array<{ id: number; url: string; alt: string | null; is_primary: boolean; sort_order: number }>
+  variants?: Array<{
+    id: number
+    color_name: string
+    color_hex: string | null
+    sku: string | null
+    price_usd: string | number | null
+    stock: number
+    is_active: boolean
+  }>
 }
 
 export interface ApiExchangeRate {
@@ -97,6 +114,8 @@ export function mapApiProduct(p: ApiProduct): Product {
   return {
     id: String(p.id),
     standId: String(p.stand_id),
+    categoryId: p.category_id ?? undefined,
+    sku: p.sku ?? undefined,
     name: p.name,
     description: p.description ?? '',
     priceUsd: Number(p.price_usd),
@@ -105,6 +124,22 @@ export function mapApiProduct(p: ApiProduct): Product {
     active: Boolean(p.is_active),
     category: p.category?.name ?? 'General',
     emoji: '📦',
+    imageUrl: p.image_url ?? undefined,
+    images: p.images?.map((img) => ({
+      id: img.id,
+      url: img.url,
+      alt: img.alt ?? undefined,
+      isPrimary: img.is_primary,
+    })),
+    variants: p.variants?.map((v) => ({
+      id: v.id,
+      colorName: v.color_name,
+      colorHex: v.color_hex ?? undefined,
+      sku: v.sku ?? undefined,
+      priceUsd: v.price_usd !== null ? Number(v.price_usd) : undefined,
+      stock: Number(v.stock),
+      isActive: Boolean(v.is_active),
+    })),
   }
 }
 
