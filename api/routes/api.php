@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\ProductController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SaleController;
 use App\Http\Controllers\Api\StandController;
@@ -137,6 +138,10 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // Eliminar producto -> DELETE /api/products/{id}
     Route::apiResource('products', ProductController::class)->only(['store', 'update', 'destroy']);
 
+    // Subir una o varias imágenes de producto (multipart/form-data: images[]).
+    // POST /api/uploads/images -> Devuelve { "urls": ["/storage/products/..."] }
+    Route::post('/uploads/images', [ProductController::class, 'uploadImages']);
+
     // Ajustar stock de un producto (o de una variación específica con "product_variant_id").
     // POST /api/products/{id}/stock
     // Body JSON: { "type": "in" | "out" | "adjustment", "quantity": 10, "product_variant_id": 2 (opcional), "reason": "Reposición" }
@@ -168,6 +173,10 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     //   "change_cop": 4200.00      // opcional: monto del vuelto en COP (el resto se calcula en Bs)
     // }
     Route::apiResource('sales', SaleController::class)->only(['index', 'store', 'show']);
+
+    // Reporte de ventas por stand filtrable por periodo (day | week | month) y fecha ancla.
+    // GET /api/reports/stand/{stand}?period=day|week|month&date=2026-12-11
+    Route::get('/reports/stand/{stand}', [ReportController::class, 'stand']);
 });
 
 /*
@@ -189,6 +198,10 @@ Route::middleware(['auth:api', 'role:organizador'])->group(function () {
     // Actualizar o eliminar categorías (solo organizador).
     // PUT /api/categories/{id} | DELETE /api/categories/{id}
     Route::apiResource('categories', CategoryController::class)->only(['update', 'destroy']);
+
+    // Reporte general de toda la feria para el organizador (period: day | week | month).
+    // GET /api/reports/general?period=day|week|month&date=2026-12-11&stand_id=1 (stand_id opcional)
+    Route::get('/reports/general', [ReportController::class, 'general']);
 
     // CRUD de usuarios (solo organizador).
     // GET /api/users | GET /api/users/{id} | DELETE /api/users/{id}

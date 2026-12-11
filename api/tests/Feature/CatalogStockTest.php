@@ -9,6 +9,8 @@ use App\Models\StockMovement;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Tests\TestCase;
 
@@ -215,5 +217,29 @@ class CatalogStockTest extends TestCase
             ->assertOk()
             ->assertJsonPath('stock', 10)
             ->assertJsonPath('variants.1.stock', 6);
+    }
+
+    public function test_emprendedor_can_upload_multiple_product_images(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        Storage::fake('public');
+
+        $emprendedor = User::where('email', 'emprendedor@example.com')->firstOrFail();
+        $token = auth('api')->login($emprendedor);
+
+        $response = $this->withToken($token)->post('/api/uploads/images', [
+            'images' => [
+                UploadedFile::fake()->image('foto1.jpg', 400, 400),
+                UploadedFile::fake()->image('foto2.png', 400, 400),
+            ],
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonCount(2, 'urls');
+
+        foreach ($response->json('urls') as $url) {
+            $relativePath = str_replace('/storage/', '', $url);
+            Storage::disk('public')->assertExists($relativePath);
+        }
     }
 }

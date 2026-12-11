@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
-import { BarChart3, LayoutDashboard, Package, Receipt, ShoppingCart } from 'lucide-react'
+import { BarChart3, LayoutDashboard, Package, Receipt, ShoppingCart, Users } from 'lucide-react'
 import { AppShell, type NavItem } from '@/components/layout/AppShell'
 import { useAuth } from '@/store/auth'
 import { LoginPage } from '@/pages/LoginPage'
@@ -10,6 +10,7 @@ import { InventoryPage } from '@/pages/emprendedor/InventoryPage'
 import { EntrepreneurReportPage } from '@/pages/emprendedor/EntrepreneurReportPage'
 import { OrganizerOverviewPage } from '@/pages/organizador/OrganizerOverviewPage'
 import { OrganizerReportPage } from '@/pages/organizador/OrganizerReportPage'
+import { OrganizerAccountsPage } from '@/pages/organizador/OrganizerAccountsPage'
 import { FairStandsPage } from '@/pages/comprador/FairStandsPage'
 import { StandCatalogPage } from '@/pages/comprador/StandCatalogPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -22,9 +23,10 @@ function RequireRole({
   children: ReactNode
 }) {
   const user = useAuth((state) => state.user)
+  const token = useAuth((state) => state.token)
   const location = useLocation()
 
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user || !token) return <Navigate to="/login" replace state={{ from: location.pathname }} />
   if (user.role !== role) {
     return <Navigate to={user.role === 'organizador' ? '/o' : '/e/pos'} replace />
   }
@@ -40,6 +42,7 @@ const entrepreneurNav: NavItem[] = [
 const organizerNav: NavItem[] = [
   { to: '/o', label: 'Panel', icon: LayoutDashboard, end: true },
   { to: '/o/reportes', label: 'Reporte general', icon: BarChart3 },
+  { to: '/o/cuentas', label: 'Cuentas', icon: Users },
 ]
 
 function EmprendedorLayout() {
@@ -62,8 +65,15 @@ function OrganizerLayout() {
   )
 }
 
+function RootRedirect() {
+  const user = useAuth((state) => state.user)
+  const token = useAuth((state) => state.token)
+  if (!user || !token) return <HomePage />
+  return <Navigate to={user.role === 'organizador' ? '/o' : '/e/pos'} replace />
+}
+
 export const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
+  { path: '/', element: <RootRedirect /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: <EmprendedorLayout />,
@@ -79,6 +89,7 @@ export const router = createBrowserRouter([
     children: [
       { path: '/o', element: <OrganizerOverviewPage /> },
       { path: '/o/reportes', element: <OrganizerReportPage /> },
+      { path: '/o/cuentas', element: <OrganizerAccountsPage /> },
     ],
   },
   { path: '/feria', element: <FairStandsPage /> },

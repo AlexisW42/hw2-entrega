@@ -1,6 +1,7 @@
+import { ApiError, apiFetch } from './api'
 import { db } from './db'
-import { pushSaleToServer } from './mockServer'
-import type { SyncReport } from '@/domain/types'
+import type { Sale, SyncReport } from '@/domain/types'
+import { useAuth } from '@/store/auth'
 import { useConnectivity } from '@/store/connectivity'
 
 let inFlight = false
@@ -13,15 +14,66 @@ const emptyReport = (skipped: boolean): SyncReport => ({
   at: Date.now(),
 })
 
+async function pushSaleToLaravel(
+  sale: Sale,
+): Promise<
+  | { ok: true; duplicate: boolean; syncedAt: number }
+  | { ok: false; retryable: boolean; message: string }
+> {
+  const changeUsdPart = sale.changeBreakdown.find((part) => part.currency === 'USD')?.amount ?? 0
+  const changeCopPart = sale.changeBreakdown.find((part) => part.currency === 'COP')?.amount ?? 0
+
+  const payload = {
+    stand_id: Number(sale.standId),
+    client_sale_id: sale.id,
+    sold_at: new Date(sale.createdAt).toISOString(),
+    items: sale.lines.map((line) => ({
+      product_id: Number(line.productId),
+      ...(line.productVariantId ? { product_variant_id: line.productVariantId } : {}),
+      quantity: line.quantity,
+    })),
+    payments: sale.payments.map((payment) => ({
+      method: payment.method,
+      currency: payment.currency === 'VES' ? 'BS' : payment.currency,
+      amount: payment.amount,
+      ...(payment.reference ? { reference: payment.reference } : {}),
+    })),
+    change_usd: changeUsdPart,
+    ...(changeCopPart > 0 ? { change_cop: changeCopPart } : {}),
+  }
+
+  try {
+    const res = await apiFetch<{ already_synced?: boolean }>('/api/sales', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+
+    return {
+      ok: true,
+      duplicate: Boolean(res?.already_synced),
+      syncedAt: Date.now(),
+    }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status === 422 || error.status === 403 || error.status === 404) {
+        return { ok: false, retryable: false, message: error.message }
+      }
+      return { ok: false, retryable: true, message: error.message }
+    }
+    return { ok: false, retryable: true, message: 'Sin conexión con el servidor.' }
+  }
+}
+
 /**
- * Empuja las ventas pendientes al servidor simulado.
- * - Idempotente: el servidor deduplica por `sale.id`.
- * - Marca conflictos cuando el stock del servidor no alcanza.
+ * Empuja las ventas pendientes en IndexedDB al backend Laravel (/api/sales).
+ * - Idempotente por `client_sale_id`.
+ * - Marca conflictos (422) cuando falta stock o hay pago móvil repetido.
  */
 export async function syncNow(): Promise<SyncReport> {
   const conn = useConnectivity.getState()
+  const { token } = useAuth.getState()
 
-  if (!conn.isOnline) return emptyReport(true)
+  if (!conn.isOnline || !token) return emptyReport(true)
   if (inFlight) return emptyReport(true)
 
   inFlight = true
@@ -43,7 +95,7 @@ export async function syncNow(): Promise<SyncReport> {
         attempts: (sale.attempts ?? 0) + 1,
       })
 
-      const result = await pushSaleToServer(sale)
+      const result = await pushSaleToLaravel(sale)
 
       if (result.ok) {
         await db.sales.update(sale.id, {
@@ -53,11 +105,15 @@ export async function syncNow(): Promise<SyncReport> {
         })
         if (result.duplicate) duplicates += 1
         else pushed += 1
+      } else if (result.retryable) {
+        await db.sales.update(sale.id, {
+          status: 'pending',
+          lastError: result.message,
+        })
       } else {
-        const message = `Stock insuficiente de ${result.conflict.name}: pediste ${result.conflict.requested}, disponible ${result.conflict.available}.`
         await db.sales.update(sale.id, {
           status: 'conflict',
-          lastError: message,
+          lastError: result.message,
         })
         conflicts += 1
       }

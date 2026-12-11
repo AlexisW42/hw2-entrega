@@ -4,13 +4,20 @@ import {
   AlertTriangle,
   Boxes,
   CircleDollarSign,
+  ImagePlus,
   Minus,
   Package,
   PackagePlus,
+  Palette,
   Pencil,
   Plus,
   Search,
+  Star,
+  Trash2,
+  Upload,
 } from 'lucide-react'
+import { apiFetch } from '@/lib/api'
+import { mapApiProduct, type ApiCategory, type ApiProduct } from '@/lib/apiSync'
 import { db } from '@/lib/db'
 import { getTodayRate } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
@@ -18,36 +25,53 @@ import { round2 } from '@/lib/currency'
 import { formatUsd, formatVes } from '@/lib/format'
 import { newId } from '@/lib/id'
 import { useAuth } from '@/store/auth'
+import { useConnectivity } from '@/store/connectivity'
 import { useToast } from '@/store/toast'
 import type { Product } from '@/domain/types'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { Field, Input } from '@/components/ui/Field'
+import { Field, Input, Select } from '@/components/ui/Field'
 import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { StatCard } from '@/components/ui/StatCard'
 import { StockBar } from '@/components/ui/StockBar'
 import { StandQrButton } from '@/components/StandQrButton'
 
+interface VariantFormRow {
+  id?: number
+  colorName: string
+  colorHex: string
+  priceUsd: string
+  stock: string
+}
+
 interface FormState {
   name: string
   description: string
+  sku: string
+  categoryId: string
   emoji: string
   price: string
   stock: string
   lowStock: string
   active: boolean
+  images: string[]
+  variants: VariantFormRow[]
 }
 
 const emptyForm: FormState = {
   name: '',
   description: '',
+  sku: '',
+  categoryId: '',
   emoji: '🛍️',
   price: '',
   stock: '0',
   lowStock: '5',
   active: true,
+  images: [],
+  variants: [],
 }
 
 export function InventoryPage() {
@@ -67,10 +91,17 @@ export function InventoryPage() {
   const [editing, setEditing] = useState<Product | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
+  const [categories, setCategories] = useState<ApiCategory[]>([])
+  const [newImageUrl, setNewImageUrl] = useState('')
+  const [newCategoryName, setNewCategoryName] = useState('')
+  const [uploadingImages, setUploadingImages] = useState(false)
 
   useEffect(() => {
     getTodayRate()
       .then((record) => setRate(record.rateVesPerUsd))
+      .catch(() => undefined)
+    apiFetch<ApiCategory[]>('/api/categories', { skipAuth: true })
+      .then(setCategories)
       .catch(() => undefined)
   }, [])
 
@@ -91,21 +122,97 @@ export function InventoryPage() {
   const openCreate = () => {
     setEditing(null)
     setForm(emptyForm)
+    setNewImageUrl('')
+    setNewCategoryName('')
     setFormOpen(true)
   }
 
   const openEdit = (product: Product) => {
     setEditing(product)
+    setNewImageUrl('')
+    setNewCategoryName('')
     setForm({
       name: product.name,
       description: product.description,
+      sku: product.sku ?? '',
+      categoryId: product.categoryId ? String(product.categoryId) : '',
       emoji: product.emoji,
       price: product.priceUsd.toFixed(2),
       stock: String(product.stock),
       lowStock: String(product.lowStockThreshold),
       active: product.active,
+      images: product.images?.map((i) => i.url) ?? (product.imageUrl ? [product.imageUrl] : []),
+      variants:
+        product.variants?.map((v) => ({
+          id: v.id,
+          colorName: v.colorName,
+          colorHex: v.colorHex ?? '#000000',
+          priceUsd: v.priceUsd !== undefined ? String(v.priceUsd) : '',
+          stock: String(v.stock),
+        })) ?? [],
     })
     setFormOpen(true)
+  }
+
+  const addCategory = async () => {
+    const trimmed = newCategoryName.trim()
+    if (!trimmed) return
+    try {
+      const created = await apiFetch<ApiCategory>('/api/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: trimmed }),
+      })
+      setCategories((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)))
+      setForm((prev) => ({ ...prev, categoryId: String(created.id) }))
+      setNewCategoryName('')
+      useToast.getState().push({ tone: 'success', title: `Categoría "${created.name}" creada` })
+    } catch (err) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'No se pudo crear categoría',
+        description: err instanceof Error ? err.message : undefined,
+      })
+    }
+  }
+
+  const handleImageFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    const fileList = Array.from(files)
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+
+    if (!canSyncApi) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'Sin conexión',
+        description: 'Conéctate a internet para subir imágenes al servidor.',
+      })
+      return
+    }
+
+    setUploadingImages(true)
+    try {
+      const formData = new FormData()
+      for (const file of fileList) {
+        formData.append('images[]', file)
+      }
+      const res = await apiFetch<{ urls: string[] }>('/api/uploads/images', {
+        method: 'POST',
+        body: formData,
+      })
+      setForm((prev) => ({ ...prev, images: [...prev.images, ...res.urls] }))
+      useToast.getState().push({
+        tone: 'success',
+        title: `${res.urls.length} imagen(es) subida(s)`,
+      })
+    } catch (err) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'Error subiendo imágenes',
+        description: err instanceof Error ? err.message : 'Intenta nuevamente.',
+      })
+    } finally {
+      setUploadingImages(false)
+    }
   }
 
   const save = async () => {
@@ -129,35 +236,107 @@ export function InventoryPage() {
     }
 
     setSaving(true)
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+    const validVariants = form.variants.filter((v) => v.colorName.trim() !== '')
+    const computedStock =
+      validVariants.length > 0
+        ? validVariants.reduce((sum, v) => sum + Math.max(0, Math.floor(Number(v.stock) || 0)), 0)
+        : Math.floor(stock)
+    const apiVariantsPayload = validVariants.map((v) => ({
+      ...(v.id ? { id: v.id } : {}),
+      color_name: v.colorName.trim(),
+      color_hex: v.colorHex || null,
+      price_usd: v.priceUsd.trim() ? round2(Number(v.priceUsd.replace(',', '.'))) : null,
+      stock: Math.max(0, Math.floor(Number(v.stock) || 0)),
+      is_active: true,
+    }))
+    const categoryName = categories.find((c) => String(c.id) === form.categoryId)?.name ?? ''
+
     try {
       if (editing) {
-        await db.products.update(editing.id, {
-          name,
-          description: form.description.trim(),
-          emoji: form.emoji || '🛍️',
-          priceUsd: round2(price),
-          stock: Math.floor(stock),
-          lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
-          active: form.active,
-        })
+        if (canSyncApi) {
+          const updated = await apiFetch<ApiProduct>(`/api/products/${editing.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              category_id: form.categoryId ? Number(form.categoryId) : null,
+              sku: form.sku.trim() || null,
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              is_active: form.active,
+              images: form.images,
+              variants: apiVariantsPayload,
+            }),
+          })
+          if (validVariants.length === 0 && computedStock !== editing.stock) {
+            await apiFetch(`/api/products/${editing.id}/stock`, {
+              method: 'POST',
+              body: JSON.stringify({ type: 'adjustment', quantity: computedStock, reason: 'Edición inventario' }),
+            })
+            updated.stock = computedStock
+          }
+          await db.products.put(mapApiProduct(updated))
+        } else {
+          await db.products.update(editing.id, {
+            name,
+            description: form.description.trim(),
+            sku: form.sku.trim() || undefined,
+            categoryId: form.categoryId ? Number(form.categoryId) : undefined,
+            category: categoryName,
+            emoji: form.emoji || '🛍️',
+            priceUsd: round2(price),
+            stock: computedStock,
+            lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
+            active: form.active,
+            images: form.images.map((url, idx) => ({ url, isPrimary: idx === 0 })),
+          })
+        }
         useToast.getState().push({ tone: 'success', title: 'Producto actualizado' })
       } else {
-        const product: Product = {
-          id: newId('p'),
-          standId,
-          name,
-          description: form.description.trim(),
-          priceUsd: round2(price),
-          stock: Math.floor(stock),
-          lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
-          active: form.active,
-          category: '',
-          emoji: form.emoji || '🛍️',
+        if (canSyncApi) {
+          const created = await apiFetch<ApiProduct>('/api/products', {
+            method: 'POST',
+            body: JSON.stringify({
+              stand_id: Number(standId),
+              category_id: form.categoryId ? Number(form.categoryId) : null,
+              sku: form.sku.trim() || null,
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              stock: computedStock,
+              is_active: form.active,
+              images: form.images,
+              ...(apiVariantsPayload.length > 0 ? { variants: apiVariantsPayload } : {}),
+            }),
+          })
+          await db.products.put(mapApiProduct(created))
+        } else {
+          const product: Product = {
+            id: newId('p'),
+            standId,
+            categoryId: form.categoryId ? Number(form.categoryId) : undefined,
+            sku: form.sku.trim() || undefined,
+            name,
+            description: form.description.trim(),
+            priceUsd: round2(price),
+            stock: computedStock,
+            lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
+            active: form.active,
+            category: categoryName,
+            emoji: form.emoji || '🛍️',
+            images: form.images.map((url, idx) => ({ url, isPrimary: idx === 0 })),
+          }
+          await db.products.add(product)
         }
-        await db.products.add(product)
         useToast.getState().push({ tone: 'success', title: 'Producto creado' })
       }
       setFormOpen(false)
+    } catch (error) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'Error guardando producto',
+        description: error instanceof Error ? error.message : 'Intenta nuevamente.',
+      })
     } finally {
       setSaving(false)
     }
@@ -165,6 +344,26 @@ export function InventoryPage() {
 
   const adjustStock = async (product: Product, delta: number) => {
     const next = Math.max(0, product.stock + delta)
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+    if (canSyncApi) {
+      try {
+        await apiFetch(`/api/products/${product.id}/stock`, {
+          method: 'POST',
+          body: JSON.stringify({
+            type: delta >= 0 ? 'in' : 'out',
+            quantity: Math.abs(delta),
+            reason: 'Ajuste rápido',
+          }),
+        })
+      } catch (error) {
+        useToast.getState().push({
+          tone: 'warning',
+          title: 'No se pudo ajustar stock',
+          description: error instanceof Error ? error.message : undefined,
+        })
+        return
+      }
+    }
     await db.products.update(product.id, { stock: next })
   }
 
@@ -172,6 +371,10 @@ export function InventoryPage() {
     if (!editing) return
     const confirmed = window.confirm(`¿Eliminar "${editing.name}" del catálogo?`)
     if (!confirmed) return
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+    if (canSyncApi) {
+      await apiFetch(`/api/products/${editing.id}`, { method: 'DELETE' })
+    }
     await db.products.delete(editing.id)
     setFormOpen(false)
     useToast.getState().push({ tone: 'info', title: 'Producto eliminado' })
@@ -244,9 +447,17 @@ export function InventoryPage() {
             return (
               <div key={product.id} className="card card-pad flex flex-col gap-3">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper text-xl">
-                    {product.emoji}
-                  </span>
+                  {product.imageUrl || product.images?.[0]?.url ? (
+                    <img
+                      src={product.imageUrl ?? product.images?.[0]?.url}
+                      alt={product.name}
+                      className="h-11 w-11 shrink-0 rounded-xl border border-line object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-paper text-xl">
+                      {product.emoji}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="truncate text-sm font-semibold leading-tight">{product.name}</p>
@@ -353,24 +564,59 @@ export function InventoryPage() {
         }
       >
         <div className="space-y-3">
-          <div className="flex gap-3">
-            <Field label="Ícono" className="w-24" htmlFor="product-emoji">
+          <Field label="Nombre" htmlFor="product-name">
+            <Input
+              id="product-name"
+              value={form.name}
+              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              placeholder="Ej. Café de la casa"
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Categoría" htmlFor="product-category">
+              <Select
+                id="product-category"
+                value={form.categoryId}
+                onChange={(event) => setForm((prev) => ({ ...prev, categoryId: event.target.value }))}
+              >
+                <option value="">Sin categoría</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>
+                    {cat.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="SKU" htmlFor="product-sku">
               <Input
-                id="product-emoji"
-                value={form.emoji}
-                maxLength={2}
-                onChange={(event) => setForm((prev) => ({ ...prev, emoji: event.target.value }))}
-                className="text-center text-xl"
+                id="product-sku"
+                value={form.sku}
+                onChange={(event) => setForm((prev) => ({ ...prev, sku: event.target.value }))}
+                placeholder="Ej. CAF-001"
               />
             </Field>
-            <Field label="Nombre" className="flex-1" htmlFor="product-name">
+          </div>
+
+          <div className="flex items-end gap-2">
+            <Field label="¿Nueva categoría?" className="flex-1" htmlFor="new-category">
               <Input
-                id="product-name"
-                value={form.name}
-                onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
-                placeholder="Ej. Café de la casa"
+                id="new-category"
+                value={newCategoryName}
+                onChange={(event) => setNewCategoryName(event.target.value)}
+                placeholder="Ej. Artesanía"
               />
             </Field>
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="mb-0.5 shrink-0"
+              onClick={() => void addCategory()}
+              disabled={!newCategoryName.trim()}
+            >
+              Crear categoría
+            </Button>
           </div>
 
           <Field label="Descripción" htmlFor="product-desc">
@@ -392,11 +638,25 @@ export function InventoryPage() {
                 placeholder="0,00"
               />
             </Field>
-            <Field label="Stock" htmlFor="product-stock">
+            <Field
+              label="Stock"
+              hint={form.variants.length > 0 ? 'Por color' : undefined}
+              htmlFor="product-stock"
+            >
               <Input
                 id="product-stock"
                 inputMode="numeric"
-                value={form.stock}
+                disabled={form.variants.length > 0}
+                value={
+                  form.variants.length > 0
+                    ? String(
+                        form.variants.reduce(
+                          (sum, v) => sum + Math.max(0, Math.floor(Number(v.stock) || 0)),
+                          0,
+                        ),
+                      )
+                    : form.stock
+                }
                 onChange={(event) => setForm((prev) => ({ ...prev, stock: event.target.value }))}
               />
             </Field>
@@ -408,6 +668,206 @@ export function InventoryPage() {
                 onChange={(event) => setForm((prev) => ({ ...prev, lowStock: event.target.value }))}
               />
             </Field>
+          </div>
+
+          <div className="rounded-xl border border-line bg-paper/40 p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
+                <ImagePlus className="h-3.5 w-3.5 text-accent" /> Galería de imágenes ({form.images.length})
+              </span>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition hover:border-accent/50">
+                <Upload className="h-3.5 w-3.5 text-accent" />
+                {uploadingImages ? 'Subiendo…' : 'Subir fotos'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingImages}
+                  onChange={(e) => {
+                    void handleImageFiles(e.target.files)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {form.images.length === 0 ? (
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface/60 px-4 py-5 text-center transition hover:border-accent/50">
+                <Upload className="h-5 w-5 text-ink-muted" />
+                <span className="mt-1.5 text-xs font-medium text-ink-soft">
+                  Haz clic para seleccionar una o varias imágenes
+                </span>
+                <span className="text-[11px] text-ink-muted">PNG, JPG o WEBP (máx. 5 MB)</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingImages}
+                  onChange={(e) => {
+                    void handleImageFiles(e.target.files)
+                    e.target.value = ''
+                  }}
+                  className="hidden"
+                />
+              </label>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {form.images.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="group relative overflow-hidden rounded-xl border border-line bg-surface"
+                  >
+                    <img src={url} alt={`Imagen ${idx + 1}`} className="h-20 w-full object-cover" />
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-ink/70 px-1.5 py-1 text-[10px] text-paper">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => {
+                            const next = [...prev.images]
+                            const [picked] = next.splice(idx, 1)
+                            return { ...prev, images: [picked, ...next] }
+                          })
+                        }
+                        className="inline-flex items-center gap-0.5 font-medium hover:text-accent"
+                        title="Marcar como principal"
+                      >
+                        <Star className={`h-3 w-3 ${idx === 0 ? 'fill-accent text-accent' : ''}`} />
+                        {idx === 0 ? 'Principal' : 'Usar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            images: prev.images.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="hover:text-red-300"
+                        aria-label="Quitar imagen"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <Input
+                value={newImageUrl}
+                onChange={(event) => setNewImageUrl(event.target.value)}
+                placeholder="O pega una URL externa (https://...)"
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const url = newImageUrl.trim()
+                  if (!url) return
+                  setForm((prev) => ({ ...prev, images: [...prev.images, url] }))
+                  setNewImageUrl('')
+                }}
+              >
+                Agregar URL
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-line bg-paper/40 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-soft">
+                <Palette className="h-3.5 w-3.5 text-accent" /> Variaciones por color ({form.variants.length})
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    variants: [
+                      ...prev.variants,
+                      { colorName: '', colorHex: '#111827', priceUsd: '', stock: '0' },
+                    ],
+                  }))
+                }
+              >
+                + Color
+              </Button>
+            </div>
+            {form.variants.map((variant, idx) => (
+              <div key={idx} className="grid grid-cols-[auto_1fr_76px_76px_auto] items-center gap-2">
+                <input
+                  type="color"
+                  value={variant.colorHex}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      variants: prev.variants.map((v, i) =>
+                        i === idx ? { ...v, colorHex: e.target.value } : v,
+                      ),
+                    }))
+                  }
+                  className="h-8 w-8 cursor-pointer rounded border border-line bg-transparent p-0.5"
+                  aria-label="Color"
+                />
+                <Input
+                  value={variant.colorName}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      variants: prev.variants.map((v, i) =>
+                        i === idx ? { ...v, colorName: e.target.value } : v,
+                      ),
+                    }))
+                  }
+                  placeholder="Nombre (ej. Negro)"
+                />
+                <Input
+                  inputMode="decimal"
+                  value={variant.priceUsd}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      variants: prev.variants.map((v, i) =>
+                        i === idx ? { ...v, priceUsd: e.target.value } : v,
+                      ),
+                    }))
+                  }
+                  placeholder="$ opc."
+                />
+                <Input
+                  inputMode="numeric"
+                  value={variant.stock}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      variants: prev.variants.map((v, i) =>
+                        i === idx ? { ...v, stock: e.target.value } : v,
+                      ),
+                    }))
+                  }
+                  placeholder="Stock"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      variants: prev.variants.filter((_, i) => i !== idx),
+                    }))
+                  }
+                  className="grid h-8 w-8 place-items-center text-ink-muted hover:text-danger"
+                  aria-label="Quitar variación"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
 
           <label className="flex items-center gap-2.5 rounded-xl border border-line bg-paper/50 px-3.5 py-2.5 text-sm">

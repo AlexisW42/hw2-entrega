@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { router } from './router'
 import { initDb } from './lib/db'
+import { hydrateFromServer, verifyAuthSession } from './lib/apiSync'
 import { syncNow } from './lib/sync'
 import { useConnectivity } from './store/connectivity'
 import { Logo } from './components/ui/Logo'
@@ -31,6 +32,10 @@ export function App() {
     initDb()
       .then(async () => {
         if (!active) return
+        if (useConnectivity.getState().isOnline) {
+          await verifyAuthSession()
+          await hydrateFromServer()
+        }
         await useConnectivity.getState().refreshCounts()
         setReady(true)
       })
@@ -47,7 +52,7 @@ export function App() {
     const setOnline = useConnectivity.getState().setOnline
     const onOnline = () => {
       setOnline(true)
-      void syncNow()
+      void syncNow().then(() => hydrateFromServer())
     }
     const onOffline = () => setOnline(false)
 
