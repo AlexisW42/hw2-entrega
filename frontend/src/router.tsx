@@ -12,6 +12,7 @@ import {
   Package,
   Receipt,
   ShoppingCart,
+  Truck,
   Users,
 } from "lucide-react";
 import { AppShell, type NavItem } from "@/components/layout/AppShell";
@@ -27,6 +28,7 @@ import { OrganizerAccountsPage } from "@/pages/organizador/OrganizerAccountsPage
 import { FairStandsPage } from "@/pages/comprador/FairStandsPage";
 import { StandCatalogPage } from "@/pages/comprador/StandCatalogPage";
 import { SalesListPage } from "@/pages/SalesListPage";
+import { DeliveriesPage } from "@/pages/DeliveriesPage";
 import { ReceiptPage } from "@/pages/ReceiptPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
@@ -55,12 +57,14 @@ const entrepreneurNav: NavItem[] = [
   { to: "/e/pos", label: "Vender", icon: ShoppingCart },
   { to: "/e/inventario", label: "Inventario", icon: Package },
   { to: "/e/ventas", label: "Ventas", icon: ListOrdered },
+  { to: "/e/deliveries", label: "Delivery", icon: Truck },
   { to: "/e/reporte", label: "Reportes", icon: Receipt },
 ];
 
 const organizerNav: NavItem[] = [
   { to: "/o", label: "Panel", icon: LayoutDashboard, end: true },
   { to: "/o/ventas", label: "Ventas", icon: ListOrdered },
+  { to: "/o/deliveries", label: "Delivery", icon: Truck },
   { to: "/o/reportes", label: "Reporte general", icon: BarChart3 },
   { to: "/o/cuentas", label: "Cuentas", icon: Users },
 ];
@@ -104,6 +108,7 @@ export const router = createBrowserRouter([
       { path: "/e/pos", element: <PosPage /> },
       { path: "/e/inventario", element: <InventoryPage /> },
       { path: "/e/ventas", element: <SalesListPage /> },
+      { path: "/e/deliveries", element: <DeliveriesPage /> },
       { path: "/e/reporte", element: <EntrepreneurReportPage /> },
     ],
   },
@@ -112,6 +117,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/o", element: <OrganizerOverviewPage /> },
       { path: "/o/ventas", element: <SalesListPage /> },
+      { path: "/o/deliveries", element: <DeliveriesPage /> },
       { path: "/o/reportes", element: <OrganizerReportPage /> },
       { path: "/o/cuentas", element: <OrganizerAccountsPage /> },
     ],
