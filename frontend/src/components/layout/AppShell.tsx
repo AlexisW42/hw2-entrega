@@ -56,8 +56,8 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
         <Suspense fallback={null}>
           {!fxFailed && (
             <GhostFibers
-              glowColor="#2F4BFF"
-              secondaryColor="#FF5A1F"
+              glowColor="#FF5A1F"
+              secondaryColor="#7A2506"
               gradient="depth"
               lightMode
               layers={3}
@@ -86,7 +86,7 @@ export function AppShell({ nav, children }: { nav: NavItem[]; children: ReactNod
               intro
               mouseInteraction={false}
               dpr={1.5}
-              className="opacity-[0.6]"
+              className="opacity-60"
               style={{ height: '100%' }}
               onError={() => setFxFailed(true)}
             />
