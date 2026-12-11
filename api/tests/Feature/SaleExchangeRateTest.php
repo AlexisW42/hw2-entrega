@@ -147,6 +147,26 @@ class SaleExchangeRateTest extends TestCase
             ]],
         ])->assertCreated();
 
+        // Check reference endpoint (duplicate vs available)
+        $this->withToken($token)->getJson('/api/payments/check-pago-movil?reference=PM-123456')
+            ->assertOk()
+            ->assertJsonPath('is_duplicate', true);
+
+        $this->withToken($token)->getJson('/api/payments/check-pago-movil?reference=PM-999999')
+            ->assertOk()
+            ->assertJsonPath('is_duplicate', false);
+
+        // Missing reference on pago_movil -> 422
+        $this->withToken($token)->postJson('/api/sales', [
+            'stand_id' => $stand->id,
+            'items' => [['product_id' => $sticker->id, 'quantity' => 1]],
+            'payments' => [[
+                'method' => 'pago_movil',
+                'currency' => 'BS',
+                'amount' => 75.00,
+            ]],
+        ])->assertUnprocessable();
+
         // Duplicate pago_movil reference -> 422
         $this->withToken($token)->postJson('/api/sales', [
             'stand_id' => $stand->id,

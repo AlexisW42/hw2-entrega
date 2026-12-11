@@ -291,7 +291,7 @@ class SaleController extends Controller
 
             $ref = trim((string) ($payment['reference'] ?? ''));
             if ($ref === '') {
-                continue;
+                return 'La referencia es obligatoria para pagos por pago móvil.';
             }
 
             if (isset($seen[$ref])) {
@@ -309,6 +309,30 @@ class SaleController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Check if a pago_movil reference has already been used.
+     */
+    public function checkPagoMovilReference(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'reference' => ['required', 'string', 'max:100'],
+        ]);
+
+        $ref = trim($validated['reference']);
+
+        $exists = SalePayment::where('method', SalePayment::METHOD_PAGO_MOVIL)
+            ->where('reference', $ref)
+            ->exists();
+
+        return response()->json([
+            'reference' => $ref,
+            'is_duplicate' => $exists,
+            'message' => $exists
+                ? "La referencia de pago móvil '{$ref}' ya fue registrada en otra venta."
+                : 'Referencia disponible.',
+        ]);
     }
 
     private function canAccessStand(User $user, Stand $stand): bool

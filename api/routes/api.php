@@ -120,6 +120,10 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // GET /api/products/{id}/stock-movements
     Route::get('/products/{product}/stock-movements', [ProductController::class, 'stockMovements']);
 
+    // Verificar en tiempo real si una referencia de pago móvil ya fue usada.
+    // GET /api/payments/check-pago-movil?reference=123456
+    Route::get('/payments/check-pago-movil', [SaleController::class, 'checkPagoMovilReference']);
+
     // Listar ventas -> GET /api/sales?stand_id=1&date=2026-12-11 (emprendedor ve solo sus stands; organizador ve todos)
     // Detalle de venta -> GET /api/sales/{id}
     // Registrar venta -> POST /api/sales
