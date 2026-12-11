@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeftRight,
@@ -8,8 +8,9 @@ import {
   Store,
   WifiOff,
 } from 'lucide-react'
-import { DEMO_ACCOUNTS, STANDS } from '@/domain/seed'
-import type { User } from '@/domain/types'
+import type { Role, User } from '@/domain/types'
+import { apiFetch, ApiError } from '@/lib/api'
+import { hydrateFromServer, type ApiStand } from '@/lib/apiSync'
 import { useAuth } from '@/store/auth'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Segmented'
@@ -17,7 +18,17 @@ import { cn } from '@/lib/cn'
 
 type Mode = 'emprendedor' | 'organizador'
 
-const standOf = (user: User) => STANDS.find((stand) => stand.id === user.standId)
+interface LoginResponse {
+  access_token: string
+  token_type: string
+  expires_in: number
+  user: {
+    id: number
+    name: string
+    email: string
+    roles: Array<{ id: number; name: string }>
+  }
+}
 
 const features = [
   { icon: WifiOff, title: 'Offline-first', text: 'Sigue vendiendo sin internet y sincroniza al volver.' },
@@ -30,10 +41,69 @@ export function LoginPage() {
   const navigate = useNavigate()
   const login = useAuth((state) => state.login)
   const [mode, setMode] = useState<Mode>('emprendedor')
+  const [email, setEmail] = useState('emprendedor@example.com')
+  const [password, setPassword] = useState('password')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const signIn = (user: User) => {
-    login(user)
-    navigate(user.role === 'organizador' ? '/o' : '/e/pos', { replace: true })
+  const handleModeChange = (next: Mode) => {
+    setMode(next)
+    setError(null)
+    setEmail(next === 'organizador' ? 'organizador@example.com' : 'emprendedor@example.com')
+    setPassword('password')
+  }
+
+  const performLogin = async (targetEmail: string, targetPassword: string) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await apiFetch<LoginResponse>('/api/auth/login', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ email: targetEmail, password: targetPassword }),
+      })
+
+      const roleName = (res.user.roles?.[0]?.name ?? 'emprendedor') as Role
+      let standId: string | undefined
+
+      if (roleName === 'emprendedor') {
+        const standsRes = await apiFetch<{ data: ApiStand[] }>(
+          `/api/stands?user_id=${res.user.id}&per_page=1`,
+          { skipAuth: true },
+        ).catch(() => null)
+        if (standsRes?.data?.[0]) {
+          standId = String(standsRes.data[0].id)
+        }
+      }
+
+      const initials = res.user.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() ?? '')
+        .join('')
+
+      const mappedUser: User = {
+        id: String(res.user.id),
+        name: res.user.name,
+        email: res.user.email,
+        role: roleName,
+        standId,
+        initials: initials || 'IW',
+      }
+
+      login(mappedUser, res.access_token)
+      await hydrateFromServer()
+      navigate(roleName === 'organizador' ? '/o' : '/e/pos', { replace: true })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo conectar con la API.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void performLogin(email, password)
   }
 
   return (
@@ -104,14 +174,14 @@ export function LoginPage() {
           <div className="card card-pad animate-fade-in sm:p-6">
             <h2 className="font-display text-2xl font-semibold">Entra a tu stand</h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Elige un perfil de demostración. Todo se guarda en este dispositivo.
+              Inicia sesión con tu cuenta JWT o selecciona un perfil rápido.
             </p>
 
             <div className="mt-5">
               <Segmented<Mode>
                 ariaLabel="Tipo de usuario"
                 value={mode}
-                onChange={setMode}
+                onChange={handleModeChange}
                 className="w-full"
                 options={[
                   { value: 'emprendedor', label: 'Emprendedor' },
@@ -120,69 +190,63 @@ export function LoginPage() {
               />
             </div>
 
-            {mode === 'emprendedor' ? (
-              <div className="mt-4 space-y-2">
-                {DEMO_ACCOUNTS.entrepreneurs.map((user) => {
-                  const stand = standOf(user)
-                  return (
-                    <button
-                      key={user.id}
-                      type="button"
-                      onClick={() => signIn(user)}
-                      className="group flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left transition hover:border-accent/40 hover:bg-accent-soft/40"
-                    >
-                      <span
-                        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-lg"
-                        style={{ backgroundColor: `${stand?.accent ?? '#FF5A1F'}1a` }}
-                      >
-                        {stand?.emoji ?? '🛍️'}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">
-                          {stand?.name ?? user.name}
-                        </span>
-                        <span className="block truncate text-xs text-ink-muted">
-                          {user.name} · {stand?.category ?? 'Emprendedor'}
-                        </span>
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted transition group-hover:translate-x-0.5 group-hover:text-accent" />
-                    </button>
-                  )
-                })}
+            <form onSubmit={onSubmit} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-soft" htmlFor="login-email">
+                  Correo
+                </label>
+                <input
+                  id="login-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                />
               </div>
-            ) : (
-              <div className="mt-4">
-                <div className="flex items-center gap-3 rounded-xl border border-line bg-paper/60 p-4">
-                  <span className="grid h-12 w-12 place-items-center rounded-xl bg-ink text-sm font-bold text-paper">
-                    {DEMO_ACCOUNTS.organizer.initials}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">{DEMO_ACCOUNTS.organizer.name}</p>
-                    <p className="text-xs text-ink-muted">Organizador general de la feria</p>
-                  </div>
-                </div>
-                <ul className="mt-4 space-y-2 text-sm text-ink-soft">
-                  <li className="flex items-center gap-2">
-                    <Store className="h-4 w-4 text-accent" /> Supervisa todos los stands
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ArrowLeftRight className="h-4 w-4 text-accent" /> Define la tasa del día
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-accent" /> Controla el cierre y la
-                    sincronización
-                  </li>
-                </ul>
-                <Button
-                  fullWidth
-                  size="lg"
-                  className="mt-5"
-                  onClick={() => signIn(DEMO_ACCOUNTS.organizer)}
-                  icon={<ArrowRight className="h-4 w-4" />}
-                >
-                  Entrar como organizador
-                </Button>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-ink-soft" htmlFor="login-password">
+                  Contraseña
+                </label>
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
+                />
               </div>
+
+              {error && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {error}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                fullWidth
+                size="lg"
+                disabled={loading}
+                icon={<ArrowRight className="h-4 w-4" />}
+              >
+                {loading ? 'Conectando…' : `Entrar como ${mode}`}
+              </Button>
+            </form>
+
+            {mode === 'organizador' && (
+              <ul className="mt-4 space-y-2 text-sm text-ink-soft">
+                <li className="flex items-center gap-2">
+                  <Store className="h-4 w-4 text-accent" /> Supervisa todos los stands
+                </li>
+                <li className="flex items-center gap-2">
+                  <ArrowLeftRight className="h-4 w-4 text-accent" /> Define la tasa del día
+                </li>
+                <li className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-accent" /> Controla el cierre y la sincronización
+                </li>
+              </ul>
             )}
           </div>
 
@@ -202,8 +266,7 @@ export function LoginPage() {
               'px-2',
             )}
           >
-            Demo local: no se envía información a ningún servidor real. Los datos viven en
-            IndexedDB y se sincronizan contra un backend simulado.
+            Conectado a la API Laravel con JWT y caché offline en IndexedDB.
           </p>
         </div>
       </main>

@@ -11,6 +11,8 @@ import {
   Plus,
   Search,
 } from 'lucide-react'
+import { apiFetch } from '@/lib/api'
+import { mapApiProduct, type ApiProduct } from '@/lib/apiSync'
 import { db } from '@/lib/db'
 import { getTodayRate } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
@@ -18,6 +20,7 @@ import { round2 } from '@/lib/currency'
 import { formatUsd, formatVes } from '@/lib/format'
 import { newId } from '@/lib/id'
 import { useAuth } from '@/store/auth'
+import { useConnectivity } from '@/store/connectivity'
 import { useToast } from '@/store/toast'
 import type { Product } from '@/domain/types'
 import { Button } from '@/components/ui/Button'
@@ -129,35 +132,78 @@ export function InventoryPage() {
     }
 
     setSaving(true)
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
     try {
       if (editing) {
-        await db.products.update(editing.id, {
-          name,
-          description: form.description.trim(),
-          emoji: form.emoji || '🛍️',
-          priceUsd: round2(price),
-          stock: Math.floor(stock),
-          lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
-          active: form.active,
-        })
+        const nextStock = Math.floor(stock)
+        if (canSyncApi) {
+          const updated = await apiFetch<ApiProduct>(`/api/products/${editing.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              is_active: form.active,
+            }),
+          })
+          if (nextStock !== editing.stock) {
+            await apiFetch(`/api/products/${editing.id}/stock`, {
+              method: 'POST',
+              body: JSON.stringify({ type: 'adjustment', quantity: nextStock, reason: 'Edición inventario' }),
+            })
+            updated.stock = nextStock
+          }
+          await db.products.put(mapApiProduct(updated))
+        } else {
+          await db.products.update(editing.id, {
+            name,
+            description: form.description.trim(),
+            emoji: form.emoji || '🛍️',
+            priceUsd: round2(price),
+            stock: nextStock,
+            lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
+            active: form.active,
+          })
+        }
         useToast.getState().push({ tone: 'success', title: 'Producto actualizado' })
       } else {
-        const product: Product = {
-          id: newId('p'),
-          standId,
-          name,
-          description: form.description.trim(),
-          priceUsd: round2(price),
-          stock: Math.floor(stock),
-          lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
-          active: form.active,
-          category: '',
-          emoji: form.emoji || '🛍️',
+        if (canSyncApi) {
+          const created = await apiFetch<ApiProduct>('/api/products', {
+            method: 'POST',
+            body: JSON.stringify({
+              stand_id: Number(standId),
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              stock: Math.floor(stock),
+              is_active: form.active,
+            }),
+          })
+          await db.products.put(mapApiProduct(created))
+        } else {
+          const product: Product = {
+            id: newId('p'),
+            standId,
+            name,
+            description: form.description.trim(),
+            priceUsd: round2(price),
+            stock: Math.floor(stock),
+            lowStockThreshold: Math.max(0, Math.floor(lowStockValue)),
+            active: form.active,
+            category: '',
+            emoji: form.emoji || '🛍️',
+          }
+          await db.products.add(product)
         }
-        await db.products.add(product)
         useToast.getState().push({ tone: 'success', title: 'Producto creado' })
       }
       setFormOpen(false)
+    } catch (error) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'Error guardando producto',
+        description: error instanceof Error ? error.message : 'Intenta nuevamente.',
+      })
     } finally {
       setSaving(false)
     }
@@ -165,6 +211,26 @@ export function InventoryPage() {
 
   const adjustStock = async (product: Product, delta: number) => {
     const next = Math.max(0, product.stock + delta)
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+    if (canSyncApi) {
+      try {
+        await apiFetch(`/api/products/${product.id}/stock`, {
+          method: 'POST',
+          body: JSON.stringify({
+            type: delta >= 0 ? 'in' : 'out',
+            quantity: Math.abs(delta),
+            reason: 'Ajuste rápido',
+          }),
+        })
+      } catch (error) {
+        useToast.getState().push({
+          tone: 'warning',
+          title: 'No se pudo ajustar stock',
+          description: error instanceof Error ? error.message : undefined,
+        })
+        return
+      }
+    }
     await db.products.update(product.id, { stock: next })
   }
 
@@ -172,6 +238,10 @@ export function InventoryPage() {
     if (!editing) return
     const confirmed = window.confirm(`¿Eliminar "${editing.name}" del catálogo?`)
     if (!confirmed) return
+    const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
+    if (canSyncApi) {
+      await apiFetch(`/api/products/${editing.id}`, { method: 'DELETE' })
+    }
     await db.products.delete(editing.id)
     setFormOpen(false)
     useToast.getState().push({ tone: 'info', title: 'Producto eliminado' })
