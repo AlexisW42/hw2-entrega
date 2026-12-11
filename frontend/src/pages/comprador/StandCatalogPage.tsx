@@ -1,18 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Info, Package, Store } from 'lucide-react'
-import { apiFetch } from '@/lib/api'
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock, Info, Minus, Package, Plus, Store, Truck } from 'lucide-react'
+import { apiFetch, ApiError } from '@/lib/api'
 import { mapApiProduct, mapApiStand, type ApiProduct, type ApiStand } from '@/lib/apiSync'
 import { db } from '@/lib/db'
 import { getTodayRate } from '@/lib/rates'
 import { DEFAULT_RATE_VES_PER_USD } from '@/domain/seed'
 import { formatUsd, formatVes } from '@/lib/format'
 import { round2 } from '@/lib/currency'
+import type { Product, ProductVariantItem } from '@/domain/types'
 import { useConnectivity } from '@/store/connectivity'
+import { useToast } from '@/store/toast'
+import { DeliveryMapPicker } from '@/components/DeliveryMapPicker'
 import { PublicHeader } from '@/components/layout/PublicHeader'
 import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { Field, Input } from '@/components/ui/Field'
+import { Modal } from '@/components/ui/Modal'
 import { Spinner } from '@/components/ui/Spinner'
 
 interface CatalogApiResponse {
@@ -40,6 +46,98 @@ export function StandCatalogPage() {
   const [perPage, setPerPage] = useState(12)
   const [pagination, setPagination] = useState({ currentPage: 1, lastPage: 1, total: 0 })
   const [activeImageIdx, setActiveImageIdx] = useState<Record<string, number>>({})
+  const [deliveryCart, setDeliveryCart] = useState<
+    Array<{
+      key: string
+      productId: string
+      variantId?: number
+      name: string
+      priceUsd: number
+      stock: number
+      quantity: number
+    }>
+  >([])
+  const [deliveryOpen, setDeliveryOpen] = useState(false)
+  const [customerName, setCustomerName] = useState('')
+  const [customerPhone, setCustomerPhone] = useState('')
+  const [addressText, setAddressText] = useState('')
+  const [latitude, setLatitude] = useState('')
+  const [longitude, setLongitude] = useState('')
+  const [notes, setNotes] = useState('')
+  const [submittingDelivery, setSubmittingDelivery] = useState(false)
+
+  const addToDelivery = (product: Product, variant?: ProductVariantItem) => {
+    const avail = variant ? variant.stock : product.stock
+    if (avail <= 0) return
+    const key = variant?.id ? `${product.id}:${variant.id}` : product.id
+    const unitPrice = variant?.priceUsd ?? product.priceUsd
+    const name = variant ? `${product.name} (${variant.colorName})` : product.name
+
+    setDeliveryCart((prev) => {
+      const idx = prev.findIndex((i) => i.key === key)
+      if (idx >= 0) {
+        return prev.map((i, k) =>
+          k === idx ? { ...i, quantity: Math.min(i.quantity + 1, avail) } : i,
+        )
+      }
+      return [
+        ...prev,
+        { key, productId: product.id, variantId: variant?.id, name, priceUsd: unitPrice, stock: avail, quantity: 1 },
+      ]
+    })
+  }
+
+  const deliveryTotalUsd = round2(
+    deliveryCart.reduce((sum, item) => sum + item.priceUsd * item.quantity, 0),
+  )
+  const deliveryUnits = deliveryCart.reduce((sum, item) => sum + item.quantity, 0)
+
+  const submitDelivery = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!qrCode || deliveryCart.length === 0) return
+    setSubmittingDelivery(true)
+    try {
+      const created = await apiFetch<{ id: number }>(`/api/stands/${encodeURIComponent(qrCode)}/deliveries`, {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone.trim(),
+          address_text: addressText.trim(),
+          ...(latitude.trim() && longitude.trim()
+            ? { latitude: Number(latitude), longitude: Number(longitude) }
+            : {}),
+          notes: notes.trim() || null,
+          items: deliveryCart.map((i) => ({
+            product_id: Number(i.productId),
+            ...(i.variantId ? { product_variant_id: i.variantId } : {}),
+            quantity: i.quantity,
+          })),
+        }),
+      })
+      setDeliveryCart([])
+      setDeliveryOpen(false)
+      setCustomerName('')
+      setCustomerPhone('')
+      setAddressText('')
+      setLatitude('')
+      setLongitude('')
+      setNotes('')
+      useToast.getState().push({
+        tone: 'success',
+        title: `Delivery #${created.id} solicitado`,
+        description: 'Estado: Por enviar. El stand recibió tu pedido.',
+      })
+    } catch (err) {
+      useToast.getState().push({
+        tone: 'warning',
+        title: 'No se pudo enviar el pedido',
+        description: err instanceof ApiError ? err.message : 'Verifica tu conexión e intenta nuevamente.',
+      })
+    } finally {
+      setSubmittingDelivery(false)
+    }
+  }
 
   const stand = useLiveQuery(async () => {
     if (!qrCode) return null
@@ -344,11 +442,31 @@ export function StandCatalogPage() {
                     </div>
                   )}
 
-                  <div className="mt-auto pt-3">
-                    <p className="money font-display text-lg font-semibold">{formatUsd(product.priceUsd)}</p>
-                    <p className="money text-xs text-ink-muted">
-                      {formatVes(priceVes)} · COP {priceCop.toLocaleString('es-CO')}
-                    </p>
+                  <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+                    <div>
+                      <p className="money font-display text-lg font-semibold">{formatUsd(product.priceUsd)}</p>
+                      <p className="money text-xs text-ink-muted">
+                        {formatVes(priceVes)} · COP {priceCop.toLocaleString('es-CO')}
+                      </p>
+                    </div>
+                    {!soldOut && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        icon={<Truck className="h-3.5 w-3.5" />}
+                        onClick={() => {
+                          const variants = product.variants?.filter((v) => v.isActive !== false && v.stock > 0) ?? []
+                          if (variants.length > 0) {
+                            addToDelivery(product, variants[0])
+                          } else {
+                            addToDelivery(product)
+                          }
+                        }}
+                      >
+                        Pedir
+                      </Button>
+                    )}
                   </div>
                 </article>
               )
@@ -388,6 +506,125 @@ export function StandCatalogPage() {
           durante la jornada; confirma en el stand antes de pagar.
         </p>
       </main>
+
+      {deliveryUnits > 0 && (
+        <div className="fixed bottom-4 right-4 z-40">
+          <Button
+            variant="dark"
+            size="lg"
+            icon={<Truck className="h-4 w-4" />}
+            onClick={() => setDeliveryOpen(true)}
+          >
+            Pedir Delivery ({deliveryUnits}) · {formatUsd(deliveryTotalUsd)}
+          </Button>
+        </div>
+      )}
+
+      <Modal
+        open={deliveryOpen}
+        onClose={() => setDeliveryOpen(false)}
+        title="Solicitar Delivery"
+        description={`Pedido para ${stand.name}`}
+      >
+        <form onSubmit={submitDelivery} className="space-y-3">
+          <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+            {deliveryCart.map((item) => (
+              <li key={item.key} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                <span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeliveryCart((prev) =>
+                        prev
+                          .map((i) => (i.key === item.key ? { ...i, quantity: i.quantity - 1 } : i))
+                          .filter((i) => i.quantity > 0),
+                      )
+                    }
+                    className="grid h-6 w-6 place-items-center rounded border border-line"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <span className="money w-5 text-center font-semibold">{item.quantity}</span>
+                  <button
+                    type="button"
+                    disabled={item.quantity >= item.stock}
+                    onClick={() =>
+                      setDeliveryCart((prev) =>
+                        prev.map((i) =>
+                          i.key === item.key ? { ...i, quantity: Math.min(i.quantity + 1, i.stock) } : i,
+                        ),
+                      )
+                    }
+                    className="grid h-6 w-6 place-items-center rounded border border-line disabled:opacity-40"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
+                <span className="money w-16 text-right font-semibold">
+                  {formatUsd(item.priceUsd * item.quantity)}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex items-center justify-between rounded-xl bg-paper/60 px-3 py-2 text-xs">
+            <span className="font-semibold">Total estimado</span>
+            <span className="money font-semibold">
+              {formatUsd(deliveryTotalUsd)} · {formatVes(round2(deliveryTotalUsd * rate))} · COP{' '}
+              {round2(deliveryTotalUsd * rateCop).toLocaleString('es-CO')}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="Tu nombre" htmlFor="pub-del-name">
+              <Input
+                id="pub-del-name"
+                required
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Ej. Carlos Ruiz"
+              />
+            </Field>
+            <Field label="Teléfono / WhatsApp" htmlFor="pub-del-phone">
+              <Input
+                id="pub-del-phone"
+                required
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="0414..."
+              />
+            </Field>
+          </div>
+
+          <DeliveryMapPicker
+            addressText={addressText}
+            onAddressChange={setAddressText}
+            latitude={latitude}
+            onLatitudeChange={setLatitude}
+            longitude={longitude}
+            onLongitudeChange={setLongitude}
+          />
+
+          <Field label="Notas (opcional)" htmlFor="pub-del-notes">
+            <Input
+              id="pub-del-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ej. Llamar al llegar"
+            />
+          </Field>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setDeliveryOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="dark" loading={submittingDelivery}>
+              Confirmar Delivery
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

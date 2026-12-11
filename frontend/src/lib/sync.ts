@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from './api'
+import { mapApiProduct, mapApiRate, mapApiStand, type ApiExchangeRate, type ApiProduct, type ApiStand } from './apiSync'
 import { db } from './db'
 import type { Sale, SyncReport } from '@/domain/types'
 import { useAuth } from '@/store/auth'
@@ -85,6 +86,64 @@ export async function syncNow(): Promise<SyncReport> {
   let conflicts = 0
 
   try {
+    // 1. Sincronizar mutaciones offline en cola (productos, stock, stand, tasa)
+    const outboxItems = await db.outbox.orderBy('id').toArray()
+    const idMap = new Map<string, string>()
+
+    for (const entry of outboxItems) {
+      let resolvedUrl = entry.url
+      for (const [tempId, realId] of idMap.entries()) {
+        resolvedUrl = resolvedUrl.replace(tempId, realId)
+      }
+
+      try {
+        if (entry.type === 'product_create') {
+          const created = await apiFetch<ApiProduct>(resolvedUrl, {
+            method: entry.method,
+            body: entry.body ? JSON.stringify(entry.body) : undefined,
+          })
+          if (entry.localId) {
+            idMap.set(entry.localId, String(created.id))
+            await db.products.delete(entry.localId)
+          }
+          await db.products.put(mapApiProduct(created))
+        } else if (entry.type === 'product_update') {
+          const updated = await apiFetch<ApiProduct>(resolvedUrl, {
+            method: entry.method,
+            body: entry.body ? JSON.stringify(entry.body) : undefined,
+          })
+          await db.products.put(mapApiProduct(updated))
+        } else if (entry.type === 'stand_update') {
+          const updated = await apiFetch<ApiStand>(resolvedUrl, {
+            method: entry.method,
+            body: entry.body ? JSON.stringify(entry.body) : undefined,
+          })
+          await db.stands.put(mapApiStand(updated))
+        } else if (entry.type === 'rate_update') {
+          const updated = await apiFetch<ApiExchangeRate>(resolvedUrl, {
+            method: entry.method,
+            body: entry.body ? JSON.stringify(entry.body) : undefined,
+          })
+          await db.rates.put(mapApiRate(updated))
+        } else {
+          await apiFetch(resolvedUrl, {
+            method: entry.method,
+            body: entry.body ? JSON.stringify(entry.body) : undefined,
+          })
+        }
+        if (entry.id !== undefined) await db.outbox.delete(entry.id)
+      } catch (err) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          // Error de validación/permisos definitivo: descartar para no bloquear la cola
+          if (entry.id !== undefined) await db.outbox.delete(entry.id)
+        } else {
+          // Error de red: detener y reintentar cuando vuelva la conexión
+          break
+        }
+      }
+    }
+
+    // 2. Sincronizar ventas pendientes
     const pending = await db.sales
       .where('status')
       .anyOf('pending', 'syncing')

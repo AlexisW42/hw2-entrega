@@ -27,9 +27,10 @@ export const useConnectivity = create<ConnectivityState>((set, get) => ({
 
   refreshCounts: async () => {
     try {
-      const pending = await db.sales.where('status').anyOf('pending', 'syncing').count()
+      const pendingSales = await db.sales.where('status').anyOf('pending', 'syncing').count()
+      const pendingOutbox = await db.outbox.count()
       const conflict = await db.sales.where('status').equals('conflict').count()
-      set({ pendingCount: pending, conflictCount: conflict })
+      set({ pendingCount: pendingSales + pendingOutbox, conflictCount: conflict })
     } catch {
       // La base todavía no está lista; se reintenta en el siguiente ciclo.
     }

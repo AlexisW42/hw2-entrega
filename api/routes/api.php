@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CategoryController;
+use App\Http\Controllers\Api\DeliveryController;
 use App\Http\Controllers\Api\ExchangeRateController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ReportController;
@@ -77,6 +78,11 @@ Route::get('/stands/{stand}', [StandController::class, 'show']);
 // Query opcional: ?only_available=1&per_page=15&page=1
 // GET /api/stands/stand-demo-iw/catalog?only_available=1&per_page=10&page=1
 Route::get('/stands/{stand:slug}/catalog', [StandController::class, 'catalog']);
+
+// Solicitud pública de delivery desde el catálogo de un stand.
+// POST /api/stands/{stand:slug}/deliveries
+// Body JSON: { "customer_name": "...", "customer_phone": "...", "address_text": "...", "latitude": 10.48, "longitude": -66.9, "notes": "...", "items": [{ "product_id": 1, "quantity": 2 }] }
+Route::post('/stands/{stand:slug}/deliveries', [DeliveryController::class, 'storePublic']);
 
 /*
 |--------------------------------------------------------------------------
@@ -181,6 +187,14 @@ Route::middleware(['auth:api', 'role:organizador,emprendedor'])->group(function 
     // Reporte de ventas por stand filtrable por periodo (day | week | month) y fecha ancla.
     // GET /api/reports/stand/{stand}?period=day|week|month&date=2026-12-11
     Route::get('/reports/stand/{stand}', [ReportController::class, 'stand']);
+
+    // Gestión de pedidos de delivery (listar, registrar manualmente, cambiar estado por_enviar/enviado, eliminar).
+    // GET /api/deliveries?stand_id=1&status=por_enviar|enviado&per_page=15
+    // POST /api/deliveries | PATCH /api/deliveries/{id}/status | DELETE /api/deliveries/{id}
+    Route::get('/deliveries', [DeliveryController::class, 'index']);
+    Route::post('/deliveries', [DeliveryController::class, 'store']);
+    Route::patch('/deliveries/{delivery}/status', [DeliveryController::class, 'updateStatus']);
+    Route::delete('/deliveries/{delivery}', [DeliveryController::class, 'destroy']);
 });
 
 /*

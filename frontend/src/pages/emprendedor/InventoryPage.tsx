@@ -290,6 +290,32 @@ export function InventoryPage() {
             active: form.active,
             images: form.images.map((url, idx) => ({ url, isPrimary: idx === 0 })),
           })
+          await db.outbox.add({
+            type: 'product_update',
+            url: `/api/products/${editing.id}`,
+            method: 'PUT',
+            body: {
+              category_id: form.categoryId ? Number(form.categoryId) : null,
+              sku: form.sku.trim() || null,
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              is_active: form.active,
+              images: form.images,
+              variants: apiVariantsPayload,
+            },
+            createdAt: Date.now(),
+          })
+          if (validVariants.length === 0 && computedStock !== editing.stock) {
+            await db.outbox.add({
+              type: 'product_stock',
+              url: `/api/products/${editing.id}/stock`,
+              method: 'POST',
+              body: { type: 'adjustment', quantity: computedStock, reason: 'Edición inventario offline' },
+              createdAt: Date.now(),
+            })
+          }
+          await useConnectivity.getState().refreshCounts()
         }
         useToast.getState().push({ tone: 'success', title: 'Producto actualizado' })
       } else {
@@ -311,8 +337,9 @@ export function InventoryPage() {
           })
           await db.products.put(mapApiProduct(created))
         } else {
+          const tempId = newId('p')
           const product: Product = {
-            id: newId('p'),
+            id: tempId,
             standId,
             categoryId: form.categoryId ? Number(form.categoryId) : undefined,
             sku: form.sku.trim() || undefined,
@@ -327,6 +354,26 @@ export function InventoryPage() {
             images: form.images.map((url, idx) => ({ url, isPrimary: idx === 0 })),
           }
           await db.products.add(product)
+          await db.outbox.add({
+            type: 'product_create',
+            localId: tempId,
+            url: '/api/products',
+            method: 'POST',
+            body: {
+              stand_id: Number(standId),
+              category_id: form.categoryId ? Number(form.categoryId) : null,
+              sku: form.sku.trim() || null,
+              name,
+              description: form.description.trim() || null,
+              price_usd: round2(price),
+              stock: computedStock,
+              is_active: form.active,
+              images: form.images,
+              ...(apiVariantsPayload.length > 0 ? { variants: apiVariantsPayload } : {}),
+            },
+            createdAt: Date.now(),
+          })
+          await useConnectivity.getState().refreshCounts()
         }
         useToast.getState().push({ tone: 'success', title: 'Producto creado' })
       }
@@ -363,6 +410,19 @@ export function InventoryPage() {
         })
         return
       }
+    } else {
+      await db.outbox.add({
+        type: 'product_stock',
+        url: `/api/products/${product.id}/stock`,
+        method: 'POST',
+        body: {
+          type: delta >= 0 ? 'in' : 'out',
+          quantity: Math.abs(delta),
+          reason: 'Ajuste rápido offline',
+        },
+        createdAt: Date.now(),
+      })
+      await useConnectivity.getState().refreshCounts()
     }
     await db.products.update(product.id, { stock: next })
   }
@@ -374,6 +434,14 @@ export function InventoryPage() {
     const canSyncApi = useConnectivity.getState().isOnline && Boolean(useAuth.getState().token)
     if (canSyncApi) {
       await apiFetch(`/api/products/${editing.id}`, { method: 'DELETE' })
+    } else {
+      await db.outbox.add({
+        type: 'product_delete',
+        url: `/api/products/${editing.id}`,
+        method: 'DELETE',
+        createdAt: Date.now(),
+      })
+      await useConnectivity.getState().refreshCounts()
     }
     await db.products.delete(editing.id)
     setFormOpen(false)
