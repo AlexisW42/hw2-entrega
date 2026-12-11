@@ -92,4 +92,3 @@ cd frontend && npx tsc --noEmit
 
 - [`frontend/README.md`](frontend/README.md) — visión general, stack, rutas y arquitectura del frontend.
 - [`api/routes/api.php`](api/routes/api.php) — listado completo y documentado de endpoints de la API.
-- [`MAPA-BUSCAR.md`](MAPA-BUSCAR.md) — referencia técnica del mapa MapLibre GL JS usado en entregas/delivery.
