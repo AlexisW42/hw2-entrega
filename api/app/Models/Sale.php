@@ -6,9 +6,11 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'client_sale_id',
+    'receipt_token',
     'stand_id',
     'user_id',
     'exchange_rate',
@@ -29,6 +31,15 @@ class Sale extends Model
 {
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_CANCELLED = 'cancelled';
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $sale): void {
+            if (empty($sale->receipt_token)) {
+                $sale->receipt_token = (string) Str::uuid();
+            }
+        });
+    }
 
     public function stand(): BelongsTo
     {

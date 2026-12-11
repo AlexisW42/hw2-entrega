@@ -113,10 +113,10 @@ export function OrganizerOverviewPage() {
     useToast.getState().push({ tone: 'success', title: 'Tasa actualizada', description: formatVes(record.rateVesPerUsd) })
   }
 
-  const handleSyncBcvRate = async () => {
+  const handleSyncBcvRate = async (target: 'all' | 'bs' | 'cop' = 'all') => {
     setSyncingRate(true)
     try {
-      const record = await syncTodayRateFromBcv()
+      const record = await syncTodayRateFromBcv(target)
       setRate(record.rateVesPerUsd)
       setRateInput(String(record.rateVesPerUsd))
       if (record.rateCopPerUsd) {
@@ -124,15 +124,21 @@ export function OrganizerOverviewPage() {
         setRateCopInput(String(record.rateCopPerUsd))
       }
       setRateMeta({ by: record.updatedBy, at: record.updatedAt })
+      const label =
+        target === 'bs'
+          ? `Tasa USD → Bs: ${formatVes(record.rateVesPerUsd)}`
+          : target === 'cop'
+            ? `Tasa USD → COP: ${record.rateCopPerUsd ?? rateCop}`
+            : `${formatVes(record.rateVesPerUsd)} · COP ${record.rateCopPerUsd ?? rateCop}`
       useToast.getState().push({
         tone: 'success',
-        title: 'Tasa BCV sincronizada',
-        description: `${formatVes(record.rateVesPerUsd)} · COP ${record.rateCopPerUsd ?? rateCop}`,
+        title: 'Tasas sincronizadas',
+        description: label,
       })
     } catch (err) {
       useToast.getState().push({
         tone: 'warning',
-        title: 'No se pudo consultar el BCV',
+        title: 'No se pudo sincronizar la tasa',
         description: err instanceof Error ? err.message : undefined,
       })
     } finally {
@@ -161,9 +167,18 @@ export function OrganizerOverviewPage() {
             </Link>
             <Button
               variant="outline"
+              loading={syncingRate}
+              icon={<RefreshCw className="h-4 w-4" />}
+              onClick={() => void handleSyncBcvRate('all')}
+            >
+              Sincronizar tasas
+            </Button>
+            <Button
+              variant="outline"
               icon={<ArrowLeftRight className="h-4 w-4" />}
               onClick={() => {
                 setRateInput(rate.toFixed(2))
+                setRateCopInput(rateCop.toFixed(2))
                 setRateOpen(true)
               }}
             >
@@ -361,9 +376,9 @@ export function OrganizerOverviewPage() {
               variant="outline"
               className="mr-auto"
               loading={syncingRate}
-              onClick={() => void handleSyncBcvRate()}
+              onClick={() => void handleSyncBcvRate('all')}
             >
-              Detectar del BCV
+              Sincronizar ambas
             </Button>
             <Button variant="ghost" onClick={() => setRateOpen(false)}>
               Cancelar
@@ -374,35 +389,61 @@ export function OrganizerOverviewPage() {
       >
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Bolívares por dólar (Bs / $1)" htmlFor="rate-input">
-              <div className="relative">
-                <Input
-                  id="rate-input"
-                  inputMode="decimal"
-                  value={rateInput}
-                  onChange={(event) => setRateInput(event.target.value)}
-                  className="pr-10"
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-muted">
-                  Bs
-                </span>
-              </div>
-            </Field>
-            <Field label="Pesos por dólar (COP / $1)" htmlFor="rate-cop-input">
-              <div className="relative">
-                <Input
-                  id="rate-cop-input"
-                  inputMode="decimal"
-                  value={rateCopInput}
-                  onChange={(event) => setRateCopInput(event.target.value)}
-                  placeholder={String(rateCop)}
-                  className="pr-12"
-                />
-                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-muted">
-                  COP
-                </span>
-              </div>
-            </Field>
+            <div className="space-y-1.5">
+              <Field label="Bolívares por dólar (Bs / $1)" htmlFor="rate-input">
+                <div className="relative">
+                  <Input
+                    id="rate-input"
+                    inputMode="decimal"
+                    value={rateInput}
+                    onChange={(event) => setRateInput(event.target.value)}
+                    className="pr-10"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-muted">
+                    Bs
+                  </span>
+                </div>
+              </Field>
+              <Button
+                type="button"
+                variant="soft"
+                size="sm"
+                fullWidth
+                loading={syncingRate}
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
+                onClick={() => void handleSyncBcvRate('bs')}
+              >
+                Sincronizar $ → Bs
+              </Button>
+            </div>
+            <div className="space-y-1.5">
+              <Field label="Pesos por dólar (COP / $1)" htmlFor="rate-cop-input">
+                <div className="relative">
+                  <Input
+                    id="rate-cop-input"
+                    inputMode="decimal"
+                    value={rateCopInput}
+                    onChange={(event) => setRateCopInput(event.target.value)}
+                    placeholder={String(rateCop)}
+                    className="pr-12"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-ink-muted">
+                    COP
+                  </span>
+                </div>
+              </Field>
+              <Button
+                type="button"
+                variant="soft"
+                size="sm"
+                fullWidth
+                loading={syncingRate}
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
+                onClick={() => void handleSyncBcvRate('cop')}
+              >
+                Sincronizar $ → COP
+              </Button>
+            </div>
           </div>
           <div className="rounded-xl border border-line bg-paper/60 px-3.5 py-3 text-sm">
             <p className="text-ink-muted">Referencia rápida</p>

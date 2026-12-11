@@ -99,7 +99,9 @@ export interface ChangePart {
 
 export interface Sale {
   id: string
+  receiptToken?: string
   standId: string
+  standName?: string
   cashierId: string
   cashierName: string
   createdAt: number

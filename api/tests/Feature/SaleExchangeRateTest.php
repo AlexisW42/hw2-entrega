@@ -268,8 +268,8 @@ class SaleExchangeRateTest extends TestCase
             ->assertJsonPath('sale.change_usd', '0.00')
             ->assertJsonPath('sale.change_bs', '0.00');
 
-        // Register a second sale and verify paginated sales listing
-        $this->withToken($token)->postJson('/api/sales', [
+        // Register a second sale and verify paginated sales listing and public receipt link
+        $secondSale = $this->withToken($token)->postJson('/api/sales', [
             'stand_id' => $stand->id,
             'items' => [['product_id' => $cafe->id, 'quantity' => 1]],
             'payments' => [[
@@ -278,6 +278,14 @@ class SaleExchangeRateTest extends TestCase
                 'amount' => 3.50,
             ]],
         ])->assertCreated();
+
+        $receiptToken = $secondSale->json('sale.receipt_token');
+        $this->assertNotEmpty($receiptToken);
+
+        $this->getJson("/api/receipts/{$receiptToken}")
+            ->assertOk()
+            ->assertJsonPath('receipt_token', $receiptToken)
+            ->assertJsonPath('total_usd', '3.50');
 
         $this->withToken($token)->getJson('/api/sales?per_page=1&page=1')
             ->assertOk()

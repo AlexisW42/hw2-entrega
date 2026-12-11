@@ -74,9 +74,12 @@ export async function setTodayRate(
   return record
 }
 
-export async function syncTodayRateFromBcv(): Promise<ExchangeRate> {
+export async function syncTodayRateFromBcv(
+  target: 'all' | 'bs' | 'cop' = 'all',
+): Promise<ExchangeRate> {
   const remote = await apiFetch<ApiExchangeRate>('/api/exchange-rates/sync', {
     method: 'POST',
+    body: JSON.stringify({ target }),
   })
   const mapped = mapApiRate(remote)
   await db.rates.put(mapped)

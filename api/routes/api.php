@@ -91,6 +91,10 @@ Route::get('/products', [ProductController::class, 'index']);
 // GET /api/products/{id}
 Route::get('/products/{product}', [ProductController::class, 'show']);
 
+// Recibo público de una venta por su token único (para compartir por enlace).
+// GET /api/receipts/{receipt_token}
+Route::get('/receipts/{receipt_token}', [SaleController::class, 'receipt']);
+
 /*
 |--------------------------------------------------------------------------
 | Tasa BCV (lectura pública)

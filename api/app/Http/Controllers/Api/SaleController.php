@@ -29,7 +29,7 @@ class SaleController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $query = Sale::with(['stand:id,name,slug', 'items', 'payments'])
+        $query = Sale::with(['stand:id,name,slug,category', 'user:id,name', 'items', 'payments'])
             ->latest('sold_at')
             ->latest('id');
 
@@ -58,7 +58,19 @@ class SaleController extends Controller
             return response()->json(['message' => 'No autorizado para ver esta venta.'], 403);
         }
 
-        return response()->json($sale->load(['stand:id,name,slug', 'items', 'payments']));
+        return response()->json($sale->load(['stand:id,name,slug,category', 'user:id,name', 'items', 'payments']));
+    }
+
+    /**
+     * Public receipt endpoint accessible via shareable receipt_token link.
+     */
+    public function receipt(string $receiptToken): JsonResponse
+    {
+        $sale = Sale::where('receipt_token', $receiptToken)
+            ->with(['stand:id,name,slug,category', 'user:id,name', 'items', 'payments'])
+            ->firstOrFail();
+
+        return response()->json($sale);
     }
 
     /**

@@ -32,24 +32,41 @@ class BcvRateService
     }
 
     /**
-     * Fetch the official BCV USD rate (and COP/USD rate) and store them for today.
+     * Fetch the official BCV USD rate (and/or COP/USD rate) and store them for today.
+     *
+     * @param  'all'|'bs'|'cop'  $target
      */
-    public function syncTodayRate(?int $userId = null): ?ExchangeRate
+    public function syncTodayRate(?int $userId = null, string $target = 'all'): ?ExchangeRate
     {
-        $rate = $this->fetchFromBcv() ?? $this->fetchFromDolarApi();
+        $today = now()->toDateString();
+        $existing = ExchangeRate::whereDate('effective_date', $today)->first();
+        $latest = ExchangeRate::currentRate($today);
 
-        if ($rate === null || $rate <= 0) {
+        $rateBs = $existing?->rate ?? $latest?->rate;
+        if (in_array($target, ['all', 'bs'], true)) {
+            $fetchedBs = $this->fetchFromBcv() ?? $this->fetchFromDolarApi();
+            if ($fetchedBs !== null && $fetchedBs > 0) {
+                $rateBs = round($fetchedBs, 4);
+            }
+        }
+
+        if ($rateBs === null || (float) $rateBs <= 0) {
             return null;
         }
 
-        $copRate = $this->fetchCopFromApi()
-            ?? ExchangeRate::whereNotNull('rate_cop')->orderByDesc('effective_date')->value('rate_cop');
+        $rateCop = $existing?->rate_cop ?? ExchangeRate::whereNotNull('rate_cop')->orderByDesc('effective_date')->value('rate_cop');
+        if (in_array($target, ['all', 'cop'], true)) {
+            $fetchedCop = $this->fetchCopFromApi();
+            if ($fetchedCop !== null && $fetchedCop > 0) {
+                $rateCop = round($fetchedCop, 4);
+            }
+        }
 
         return ExchangeRate::updateOrCreate(
-            ['effective_date' => now()->toDateString()],
+            ['effective_date' => $today],
             [
-                'rate' => round($rate, 4),
-                'rate_cop' => $copRate !== null ? round((float) $copRate, 4) : null,
+                'rate' => round((float) $rateBs, 4),
+                'rate_cop' => $rateCop !== null ? round((float) $rateCop, 4) : null,
                 'source' => 'bcv',
                 'user_id' => $userId,
             ]

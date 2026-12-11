@@ -17,7 +17,7 @@ const emptyReport = (skipped: boolean): SyncReport => ({
 async function pushSaleToLaravel(
   sale: Sale,
 ): Promise<
-  | { ok: true; duplicate: boolean; syncedAt: number }
+  | { ok: true; duplicate: boolean; syncedAt: number; receiptToken?: string }
   | { ok: false; retryable: boolean; message: string }
 > {
   const changeUsdPart = sale.changeBreakdown.find((part) => part.currency === 'USD')?.amount ?? 0
@@ -43,7 +43,7 @@ async function pushSaleToLaravel(
   }
 
   try {
-    const res = await apiFetch<{ already_synced?: boolean }>('/api/sales', {
+    const res = await apiFetch<{ already_synced?: boolean; sale?: { receipt_token?: string } }>('/api/sales', {
       method: 'POST',
       body: JSON.stringify(payload),
     })
@@ -52,6 +52,7 @@ async function pushSaleToLaravel(
       ok: true,
       duplicate: Boolean(res?.already_synced),
       syncedAt: Date.now(),
+      receiptToken: res?.sale?.receipt_token,
     }
   } catch (error) {
     if (error instanceof ApiError) {
@@ -101,6 +102,7 @@ export async function syncNow(): Promise<SyncReport> {
         await db.sales.update(sale.id, {
           status: 'synced',
           syncedAt: result.syncedAt,
+          ...(result.receiptToken ? { receiptToken: result.receiptToken } : {}),
           lastError: undefined,
         })
         if (result.duplicate) duplicates += 1

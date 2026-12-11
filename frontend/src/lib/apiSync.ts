@@ -62,11 +62,14 @@ export interface ApiExchangeRate {
   source?: string
 }
 
-interface ApiSale {
+export interface ApiSale {
   id: number
   client_sale_id: string | null
+  receipt_token?: string | null
   stand_id: number
   user_id: number
+  stand?: { id: number; name: string; slug: string; category?: string }
+  user?: { id: number; name: string }
   exchange_rate: string | number
   exchange_rate_cop?: string | number | null
   total_usd: string | number
@@ -167,9 +170,11 @@ function mapApiSale(s: ApiSale): Sale {
 
   return {
     id: s.client_sale_id || `srv-${s.id}`,
+    receiptToken: s.receipt_token ?? undefined,
     standId: String(s.stand_id),
+    standName: s.stand?.name,
     cashierId: String(s.user_id),
-    cashierName: 'Caja Stand',
+    cashierName: s.user?.name ?? 'Caja Stand',
     createdAt: new Date(s.sold_at).getTime() || Date.now(),
     rateVesPerUsd: Number(s.exchange_rate),
     rateCopPerUsd: s.exchange_rate_cop ? Number(s.exchange_rate_cop) : undefined,

@@ -8,6 +8,7 @@ import {
 import {
   BarChart3,
   LayoutDashboard,
+  ListOrdered,
   Package,
   Receipt,
   ShoppingCart,
@@ -25,6 +26,8 @@ import { OrganizerReportPage } from "@/pages/organizador/OrganizerReportPage";
 import { OrganizerAccountsPage } from "@/pages/organizador/OrganizerAccountsPage";
 import { FairStandsPage } from "@/pages/comprador/FairStandsPage";
 import { StandCatalogPage } from "@/pages/comprador/StandCatalogPage";
+import { SalesListPage } from "@/pages/SalesListPage";
+import { ReceiptPage } from "@/pages/ReceiptPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 
 function RequireRole({
@@ -51,11 +54,13 @@ function RequireRole({
 const entrepreneurNav: NavItem[] = [
   { to: "/e/pos", label: "Vender", icon: ShoppingCart },
   { to: "/e/inventario", label: "Inventario", icon: Package },
+  { to: "/e/ventas", label: "Ventas", icon: ListOrdered },
   { to: "/e/reporte", label: "Reportes", icon: Receipt },
 ];
 
 const organizerNav: NavItem[] = [
   { to: "/o", label: "Panel", icon: LayoutDashboard, end: true },
+  { to: "/o/ventas", label: "Ventas", icon: ListOrdered },
   { to: "/o/reportes", label: "Reporte general", icon: BarChart3 },
   { to: "/o/cuentas", label: "Cuentas", icon: Users },
 ];
@@ -98,6 +103,7 @@ export const router = createBrowserRouter([
       { path: "/e", element: <Navigate to='/e/pos' replace /> },
       { path: "/e/pos", element: <PosPage /> },
       { path: "/e/inventario", element: <InventoryPage /> },
+      { path: "/e/ventas", element: <SalesListPage /> },
       { path: "/e/reporte", element: <EntrepreneurReportPage /> },
     ],
   },
@@ -105,11 +111,13 @@ export const router = createBrowserRouter([
     element: <OrganizerLayout />,
     children: [
       { path: "/o", element: <OrganizerOverviewPage /> },
+      { path: "/o/ventas", element: <SalesListPage /> },
       { path: "/o/reportes", element: <OrganizerReportPage /> },
       { path: "/o/cuentas", element: <OrganizerAccountsPage /> },
     ],
   },
   { path: "/feria", element: <FairStandsPage /> },
   { path: "/stand/:qrCode", element: <StandCatalogPage /> },
+  { path: "/recibo/:token", element: <ReceiptPage /> },
   { path: "*", element: <NotFoundPage /> },
 ]);

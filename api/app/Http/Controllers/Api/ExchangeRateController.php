@@ -7,6 +7,7 @@ use App\Models\ExchangeRate;
 use App\Services\BcvRateService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ExchangeRateController extends Controller
 {
@@ -39,11 +40,18 @@ class ExchangeRateController extends Controller
     }
 
     /**
-     * Force synchronization of today's rate from BCV.
+     * Force synchronization of today's rate(s) from BCV / COP API.
      */
     public function sync(Request $request): JsonResponse
     {
-        $rate = $this->bcvRateService->syncTodayRate($request->user()?->id);
+        $validated = $request->validate([
+            'target' => ['sometimes', 'string', Rule::in(['all', 'bs', 'cop'])],
+        ]);
+
+        $rate = $this->bcvRateService->syncTodayRate(
+            $request->user()?->id,
+            $validated['target'] ?? 'all'
+        );
 
         if (! $rate) {
             return response()->json([
