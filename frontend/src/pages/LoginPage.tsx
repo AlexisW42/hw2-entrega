@@ -209,8 +209,8 @@ export function LoginPage() {
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               {isRegister
-                ? 'Regístrate con JWT seleccionando tu rol.'
-                : 'Inicia sesión con tu cuenta JWT o selecciona un perfil rápido.'}
+                ? 'Crea tu cuenta seleccionando tu rol.'
+                : 'Ingresa con tu correo y contraseña.'}
             </p>
 
             <div className="mt-5">
@@ -333,7 +333,7 @@ export function LoginPage() {
               'px-2',
             )}
           >
-            Conectado a la API Laravel con JWT y caché offline en IndexedDB.
+            Tus ventas se guardan en este dispositivo y se sincronizan automáticamente.
           </p>
         </div>
       </main>
